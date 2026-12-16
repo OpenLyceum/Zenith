@@ -36,9 +36,14 @@ main.ts
 src/zenith-screen/model/objectSearch.ts     search ranking (unit-tested)
 src/common/resolveObserverLocation.ts       browser geolocation (no IP fallback)
 src/common/ZenithControlOptions.ts          shared control theming
-src/zenith-screen/model/EarthShoreData.ts   location-panel coastline
+src/common/ZenithHotkeyData.ts              shared keyboard hotkey definitions
+src/common/bodyName.ts / format.ts          localized body names and coordinate formatting
+src/zenith-screen/view/EarthShoreData.ts    location-panel coastline
+src/zenith-screen/view/skyObjectNames.ts    checked localized name lookups (stars, constellations)
 
 src/common/sky/SkyCoordinates.ts   equatorial ↔ horizontal (+ rise/set/transit)
+src/common/sky/BodyEvents.ts       moving-body rise/set/transit refinement
+src/common/sky/Precession.ts / PrecessionMatrix.ts   IAU 1976 J2000 → mean-of-date precession
 src/common/sky/EclipticCoordinates.ts  equatorial ↔ ecliptic
 src/common/sky/PlanetEphemeris.ts  astronomy-engine wrapper
 src/common/sky/SkyTwilight.ts      sky color from solar altitude
@@ -56,7 +61,8 @@ src/zenith-screen/view/SkyProjection.ts
 src/zenith-screen/view/CelestialLinesNode.ts
 src/zenith-screen/view/TimeControlPanel.ts
 src/zenith-screen/view/ObserverLocationNode.ts
-../Baseline/Astronomy/stellarium-web-engine/   (OpenLyceum/Baseline; run fetch-baselines.sh)
+src/zenith-screen/view/sky-horizon.ts / sky-labels.ts
+../Baseline/Astronomy/stellarium-web-engine/   (external upstream reference in OpenLyceum/Baseline; run fetch-baselines.sh)
 ```
 
 Inspired by Stellarium Web Engine’s observer → frame → project path, implemented
@@ -170,13 +176,18 @@ off keeps a night sky with stars fully visible.
 | `NamedBrightStars.ts` | Curated classroom stars for labels and selection |
 | `ConstellationLines.ts` | Stick-figure segments for all 88 IAU constellations (Stellarium western culture; HIP-keyed) |
 | `PlanetEphemeris.ts` | `astronomy-engine` wrapper: Sun, Moon, Mercury–Neptune (mean equatorial of date, mag, distance, per-body phase fraction + lit side, angular diameter) |
-| `SolarSystemBodies.ts` | Display metadata (color, exaggerated disc clamps, physical radius) from `planets.ini` |
+| `SolarSystemBodies.ts` | Display metadata (color, exaggerated disc clamps, physical radius) from upstream Stellarium `planets.ini` |
 
 Shared transform: `equatorialToHorizontal` in `src/common/sky/SkyCoordinates.ts`.
 `PlanetEphemeris.ts` is the only `astronomy-engine` import boundary; the rest of
 `src/common/sky/` is intentionally hand-rolled for per-frame throughput and
 mean-of-date frame consistency. Keep that boundary; do not replace the hand-rolled transforms
 with direct `astronomy-engine` calls.
+
+Localized display names for named stars and constellations go through the shared
+checked lookup helpers `starNameProperty` and `constellationNameProperty` in
+`src/zenith-screen/view/skyObjectNames.ts` (used by `ObjectNameSearch`,
+`PlanetariumSkyNode`, `SelectedObjectReadout`, and `attachPlanetariumInteraction`).
 
 ---
 
@@ -206,6 +217,8 @@ Wired in `attachPlanetariumInteraction` and control-panel listeners:
 | Preferences → Simulation | Star names, constellation lines, planet names, deeper star catalog (also seedable via query params) |
 
 Keyboard Shortcuts (`?`) come from `ZenithKeyboardHelpContent` / `ZenithHotkeyData`.
+Modifier checks in `attachPlanetariumInteraction.ts` are narrowed to `MouseEvent`
+and `KeyboardEvent` instances.
 
 ### Selection details
 
@@ -248,9 +261,26 @@ Example classroom link:
 
 ## Testing
 
-`npm test` covers `ZenithModel`, `BrightStarCatalog` / `SkyCoordinates` (see
-`tests/BrightStarProjection.test.ts`), `SkyProjection`, `objectSearch`, keyboard shortcuts, and
-memory-leak regression.
+Requires Node ≥ 26 (`engines.node: ">=26"`).
+
+- `npm test` (Vitest via template-identical `vitest.config.ts` with `--expose-gc`):
+  covers `ZenithModel`, `SkyCoordinates`, `BodyEvents`, `Precession`,
+  `EclipticCoordinates`, `PlanetEphemeris`, `BrightStarProjection`, `SkyProjection`,
+  `SkyTwilight`, `moonPhaseShape`, `civilDateTime`, `zenithQueryParameters`,
+  `objectSearch`, `NamedBrightStars`, `bodyName`, `format`, `sky-horizon`,
+  `sky-labels`, `SelectedObjectReadout`, `PlanetariumSkyNode`, `ZenithScreenView`,
+  `keyboardShortcuts`, `resolveObserverLocation`, `TimeModel`, and
+  `memory-leak.test.ts`.
+- `npm run test:coverage` — runs Vitest with `vitest.coverage.config.ts`, which
+  merges the base config with v8 coverage exclusions for the generated catalogs
+  (`EarthShoreData.ts`, `BrightStarCatalog.ts`, `DeepStarCatalog.ts`,
+  `ConstellationLines.ts`).
+- `npm run test:soak` — headless (`tests/soak/headless.soak.ts` via
+  `vitest.soak.config.ts`) and browser (`tests/soak/browser.spec.ts`) leak soaks.
+- `npm run test:fuzz` (`test:fuzz:quick` / `test:fuzz:long`) — Playwright fuzz
+  smoke (`tests/fuzz/fuzz.spec.ts`).
+- `npm run test:architecture` — `tests/architecture.node-test.ts` and
+  `tests/biome-plugins.node-test.ts`.
 
 ## Deferred
 

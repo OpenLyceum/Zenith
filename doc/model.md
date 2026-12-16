@@ -248,5 +248,6 @@ clarity:
   solar day.
 
 For research-grade positions a full ICRF→observed pipeline (nutation,
-aberration, refraction — as in the bundled Stellarium Web Engine
-reference, `src/frames.c`) would be required.
+aberration, refraction — as in the upstream Stellarium Web Engine reference,
+`../Baseline/Astronomy/stellarium-web-engine/src/frames.c` in OpenLyceum/Baseline,
+not shipped with Zenith) would be required.
