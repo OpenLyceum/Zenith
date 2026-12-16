@@ -312,15 +312,12 @@
       "showCelestialEquator": "Show the celestial equator",
       "showObjectPath": "Show the daily path of the selected object across the sky",
       "trackSelected": "Track the selected object, keeping it centered as time passes",
-      "measureTool": "Angular distance tool",
-      "measureToolHelp": "Click two points or objects to measure the angle between them. Click empty sky to clear.",
       "infoButton": "Info — how to use this simulation",
       "resetAll": "Reset All"
     }
   },
   "keyboardHelp": {
     "planetarium": "Planetarium",
-    "lookingAround": "Looking around",
     "movement": "Movement",
     "time": "Time",
     "display": "Display options",
