@@ -66,8 +66,8 @@ export class ObjectNameSearch extends Node {
 
   public constructor(model: ZenithModel) {
     const stringManager = StringManager.getInstance();
-    const controls = stringManager.getControls();
-    const a11y = stringManager.getA11yStrings();
+    const controls = stringManager.getControlStrings();
+    const a11y = stringManager.getPlanetariumA11yStrings();
 
     const entries: Entry[] = [
       ...NAMED_BRIGHT_STARS.map((star) => ({

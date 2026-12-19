@@ -340,7 +340,7 @@ export class PlanetariumSkyNode extends Node {
       pickable: false,
     });
 
-    const cardinals = StringManager.getInstance().getCardinals();
+    const cardinals = StringManager.getInstance().getCardinalStrings();
     const cardinalText = (property: TReadOnlyProperty<string>): Text =>
       new Text(property, {
         font: CARDINAL_FONT,

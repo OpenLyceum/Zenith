@@ -5,9 +5,9 @@ import type { ConstellationId } from "../model/ConstellationLines.js";
 import type { NamedStarId } from "../model/NamedBrightStars.js";
 
 export function starNameProperty(id: NamedStarId): TReadOnlyProperty<string> {
-  return StringManager.getInstance().getStars()[`${id}StringProperty`];
+  return StringManager.getInstance().getStarStrings()[`${id}StringProperty`];
 }
 
 export function constellationNameProperty(id: ConstellationId): TReadOnlyProperty<string> {
-  return StringManager.getInstance().getConstellations()[`${id}StringProperty`];
+  return StringManager.getInstance().getConstellationStrings()[`${id}StringProperty`];
 }

@@ -13,7 +13,7 @@ export class ZenithScreenSummaryContent extends ScreenSummaryContent {
   private readonly disposeProperties: () => void;
 
   public constructor(model: ZenithModel) {
-    const a11y = StringManager.getInstance().getA11yStrings();
+    const a11y = StringManager.getInstance().getPlanetariumA11yStrings();
 
     const playStateProperty = new DerivedProperty(
       [model.timer.isPlayingProperty, a11y.playStatePlayingStringProperty, a11y.playStatePausedStringProperty],

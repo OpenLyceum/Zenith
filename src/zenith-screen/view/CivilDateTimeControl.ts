@@ -29,8 +29,8 @@ export class CivilDateTimeControl extends GridBox {
   private readonly disposers: (() => void)[] = [];
 
   public constructor(model: ZenithModel) {
-    const controls = StringManager.getInstance().getControls();
-    const a11y = StringManager.getInstance().getA11yStrings();
+    const controls = StringManager.getInstance().getControlStrings();
+    const a11y = StringManager.getInstance().getPlanetariumA11yStrings();
 
     const start = civilTimeMsToParts(model.civilTimeMsProperty.value);
     const yearProperty = new NumberProperty(start.year, { range: CIVIL_YEAR_RANGE });
