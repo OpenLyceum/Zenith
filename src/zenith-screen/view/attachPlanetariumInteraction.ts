@@ -84,7 +84,7 @@ export type AttachedPlanetariumInteraction<T extends Node> = {
 };
 
 const announceSelection = (target: Node, model: ZenithModel, selected: SelectedSkyObject | null): void => {
-  const a11y = StringManager.getInstance().getA11yStrings();
+  const a11y = StringManager.getInstance().getPlanetariumA11yStrings();
   if (!selected) {
     target.addAccessibleResponse(a11y.selectionClearedStringProperty);
     return;
@@ -114,7 +114,7 @@ const announceSelection = (target: Node, model: ZenithModel, selected: SelectedS
 
 /** Announces the current measure-tool state to assistive tech. */
 const announceMeasurement = (target: Node, model: ZenithModel): void => {
-  const a11y = StringManager.getInstance().getA11yStrings();
+  const a11y = StringManager.getInstance().getPlanetariumA11yStrings();
   const start = model.measureStartProperty.value;
   const end = model.measureEndProperty.value;
   const separation = model.measureSeparationDegProperty.value;
@@ -307,7 +307,7 @@ export const attachPlanetariumInteraction = <T extends Node>(
       keyStringProperties: ZenithHotkeyData.TRACK_OBJECT.keyStringProperties,
       fireOnHold: false,
       fire: () => {
-        const a11y = StringManager.getInstance().getA11yStrings();
+        const a11y = StringManager.getInstance().getPlanetariumA11yStrings();
         if (!model.selectedObjectProperty.value) {
           target.addAccessibleResponse(a11y.trackingNoSelectionStringProperty);
           return;

@@ -209,8 +209,8 @@ export class SelectedObjectReadout extends Node {
     super();
 
     const stringManager = StringManager.getInstance();
-    const controls = stringManager.getControls();
-    const a11y = stringManager.getA11yStrings();
+    const controls = stringManager.getControlStrings();
+    const a11y = stringManager.getPlanetariumA11yStrings();
     const labelFont = new PhetFont(CONTROL_FONT_SIZE);
     const maxWidth = CONTROL_PANEL_WIDTH - 40;
 
@@ -260,7 +260,7 @@ export class SelectedObjectReadout extends Node {
     // Constellation of the current position, localized via the `constellations`
     // string group. Planets drift between constellations as time advances, so
     // this re-resolves from the live equatorial coordinates.
-    const constellations = new Map(Object.entries(stringManager.getConstellations()));
+    const constellations = new Map(Object.entries(stringManager.getConstellationStrings()));
     const constellationSourceProperty = new DerivedProperty([coordsProperty], (s): TReadOnlyProperty<string> => {
       if (s.kind === "none") {
         return controls.selectedNoneStringProperty; // hidden while unselected; harmless placeholder

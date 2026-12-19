@@ -17,7 +17,7 @@ import type { PlanetBodyId } from "./sky/PlanetEphemeris.js";
  * reference each call would have returned inline (e.g. `bodies.sunStringProperty`).
  */
 export const bodyNameProperty = (id: PlanetBodyId): TReadOnlyProperty<string> => {
-  const bodies = StringManager.getInstance().getBodies();
+  const bodies = StringManager.getInstance().getBodyStrings();
   switch (id) {
     case "sun":
       return bodies.sunStringProperty;

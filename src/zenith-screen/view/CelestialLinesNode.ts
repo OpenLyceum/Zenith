@@ -97,7 +97,7 @@ export class CelestialLinesNode extends Node {
       deg === null ? "" : toFixed(deg, 1),
     );
     this.measureSeparationPattern = new PatternStringProperty(
-      StringManager.getInstance().getControls().measureSeparationStringProperty,
+      StringManager.getInstance().getControlStrings().measureSeparationStringProperty,
       { deg: this.separationTextProperty },
     );
     this.measureLabel = new Text(this.measureSeparationPattern, {

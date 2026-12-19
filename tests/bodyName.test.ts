@@ -28,8 +28,8 @@ describe("bodyNameProperty", () => {
     }
   });
 
-  it("returns the same Property reference as StringManager.getBodies()", () => {
-    const bodies = StringManager.getInstance().getBodies();
+  it("returns the same Property reference as StringManager.getBodyStrings()", () => {
+    const bodies = StringManager.getInstance().getBodyStrings();
     expect(bodyNameProperty("sun")).toBe(bodies.sunStringProperty);
     expect(bodyNameProperty("moon")).toBe(bodies.moonStringProperty);
     expect(bodyNameProperty("neptune")).toBe(bodies.neptuneStringProperty);

@@ -59,9 +59,9 @@ export class TimeControlPanel extends AccordionBox {
 
   public constructor(model: ZenithModel, listParent: Node) {
     const stringManager = StringManager.getInstance();
-    const controls = stringManager.getControls();
-    const epochs = stringManager.getEpochs();
-    const a11y = stringManager.getA11yStrings();
+    const controls = stringManager.getControlStrings();
+    const epochs = stringManager.getEpochStrings();
+    const a11y = stringManager.getPlanetariumA11yStrings();
 
     const labelFont = new PhetFont(CONTROL_FONT_SIZE);
     const titleOptions = {

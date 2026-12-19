@@ -91,9 +91,9 @@ export class ZenithScreenView extends ScreenView {
     this.ownedSummaryContent = ownedSummaryContent;
 
     const stringManager = StringManager.getInstance();
-    const controls = stringManager.getControls();
-    const locations = stringManager.getLocations();
-    const a11y = stringManager.getA11yStrings();
+    const controls = stringManager.getControlStrings();
+    const locations = stringManager.getLocationStrings();
+    const a11y = stringManager.getPlanetariumA11yStrings();
 
     // ── Background ────────────────────────────────────────────────────────────
     // Fills the window (visibleBounds), which can extend past layoutBounds.
