@@ -130,7 +130,9 @@ in `src/ZenithConstants.ts`. Named location / epoch tables:
 
 ---
 
-## Projection pipeline
+## Key design decisions
+
+### Projection pipeline and ephemeris boundary
 
 1. Catalog star, named star, constellation endpoint, or planet (RA hours, Dec
    degrees; catalog/named and planet ephemeris inputs are J2000; constellation
@@ -261,28 +263,16 @@ Example classroom link:
 
 ## Testing
 
-Requires Node ≥ 26 (`engines.node: ">=26"`).
-
-- `npm test` (Vitest via template-identical `vitest.config.ts` with `--expose-gc`):
-  covers `ZenithModel`, `SkyCoordinates`, `BodyEvents`, `Precession`,
-  `EclipticCoordinates`, `PlanetEphemeris`, `BrightStarProjection`, `SkyProjection`,
-  `SkyTwilight`, `moonPhaseShape`, `civilDateTime`, `zenithQueryParameters`,
-  `objectSearch`, `NamedBrightStars`, `bodyName`, `format`, `sky-horizon`,
-  `sky-labels`, `SelectedObjectReadout`, `PlanetariumSkyNode`, `ZenithScreenView`,
-  `keyboardShortcuts`, `resolveObserverLocation`, `TimeModel`, and
-  `memory-leak.test.ts`.
-- `npm run test:coverage` — runs Vitest with `vitest.coverage.config.ts`, which
-  merges the base config with v8 coverage exclusions for the generated catalogs
-  (`EarthShoreData.ts`, `BrightStarCatalog.ts`, `DeepStarCatalog.ts`,
+- `npm test` (Vitest with `--expose-gc`): covers `ZenithModel`, `SkyCoordinates`, `BodyEvents`,
+  `Precession`, `EclipticCoordinates`, `PlanetEphemeris`, `BrightStarProjection`, `SkyProjection`,
+  `SkyTwilight`, `moonPhaseShape`, `civilDateTime`, `zenithQueryParameters`, `objectSearch`,
+  `NamedBrightStars`, `bodyName`, `format`, `sky-horizon`, `sky-labels`, `SelectedObjectReadout`,
+  `PlanetariumSkyNode`, `ZenithScreenView`, `keyboardShortcuts`, `resolveObserverLocation`,
+  `TimeModel` and `memory-leak.test.ts`.
+- `npm run test:coverage` — runs Vitest with `vitest.coverage.config.ts` (v8 coverage excluding
+  generated catalogs `EarthShoreData.ts`, `BrightStarCatalog.ts`, `DeepStarCatalog.ts` and
   `ConstellationLines.ts`).
-- `npm run test:soak` — headless (`tests/soak/headless.soak.ts` via
-  `vitest.soak.config.ts`) and browser (`tests/soak/browser.spec.ts`) leak soaks.
-- `npm run test:fuzz` (`test:fuzz:quick` / `test:fuzz:long`) — Playwright fuzz
-  smoke (`tests/fuzz/fuzz.spec.ts`).
-- `npm run test:architecture` — `tests/architecture.node-test.ts` and
-  `tests/biome-plugins.node-test.ts`.
 
-## Deferred
+## Known gaps
 
-- Saturn rings
-- Planetary moons, eclipses, HiPS imagery
+- Saturn rings, planetary moons, eclipses and HiPS all-sky imagery are out of scope.

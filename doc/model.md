@@ -251,3 +251,19 @@ For research-grade positions a full ICRF→observed pipeline (nutation,
 aberration, refraction — as in the upstream Stellarium Web Engine reference,
 `../Baseline/Astronomy/stellarium-web-engine/src/frames.c` in OpenLyceum/Baseline,
 not shipped with Zenith) would be required.
+
+---
+
+## References
+
+- J. H. Lieske et al., "Expressions for the Precession Quantities Based upon the IAU (1976) System
+  of Astronomical Constants," *Astronomy & Astrophysics* **58**, 1–16 (1977) — J2000 → mean-of-date
+  precession.
+- Jean Meeus, *Astronomical Algorithms*, 2nd ed. (Willmann-Bell, 1998) — GMST, equatorial ↔
+  horizontal/ecliptic coordinate conversions and rise/transit/set times.
+- ESA, *The Hipparcos and Tycho Catalogues* (ESA SP-1200, 1997) — bright (`mag ≤ 5.8`) and deeper
+  (`mag ≤ 7.5`) star catalogs and western IAU constellation stick figures (after Stellarium).
+- Don Cross, [`astronomy-engine`](https://github.com/cosinekitty/astronomy) — solar, lunar and
+  planetary ephemerides.
+- Stellarium Web Engine (`../Baseline/Astronomy/stellarium-web-engine/`) — reference observer/frame
+  pipeline and `planets.ini` display colours/radii.
