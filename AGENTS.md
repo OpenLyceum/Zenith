@@ -51,7 +51,11 @@ Follows the shared [OpenLyceum accessibility convention](https://github.com/Open
 
 ## Compliance carve-outs
 
-None. This sim follows the template, the compliance audit and the skill probes without approved deviations.
+- `biome.json`: the generated `BrightStarCatalog.ts` and `EarthShoreData.ts` skip `noApproximativeNumericConstant` (coordinates can resemble π), and the formatter is off for the generated `DeepStarCatalog.ts`.
+- `constellations`: regenerates the IAU constellation stick figures in `src/zenith-screen/model/ConstellationLines.ts` from Stellarium's western skyculture and cached Hipparcos coordinates.
+- `test:coverage`: Vitest with v8 coverage through `vitest.coverage.config.ts`, which excludes the generated catalogs.
+- `astronomy-engine`: Sun, Moon and planet ephemerides; imported only by `PlanetEphemeris.ts`.
+- `@vitest/coverage-v8`: the coverage provider for `test:coverage`.
 
 ## Testing
 
