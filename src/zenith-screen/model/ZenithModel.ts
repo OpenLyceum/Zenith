@@ -72,13 +72,17 @@ const MS_PER_MINUTE = 60 * 1000;
 /**
  * Single instantaneous ephemeris for the whole solar system at one civil time /
  * observer, so every view consumer reads one computation instead of each
- * recomputing all bodies through astronomy-engine. Carries the observer latitude
- * and local sidereal time it was computed for, so consumers that turn equatorial
- * positions into horizontal ones see one consistent instant rather than a fresh
- * ephemeris paired with a not-yet-updated LST (or vice versa).
+ * recomputing all bodies through astronomy-engine. Carries the civil time,
+ * observer site, and local sidereal time it was computed for, so consumers that
+ * turn equatorial positions into horizontal ones (or predict events) can depend
+ * on this one Property: they see one consistent instant, rather than a fresh
+ * ephemeris paired with a not-yet-updated LST (or vice versa), and recompute
+ * once per time step instead of once per changed input.
  */
 export type SkySnapshot = {
+  readonly civilTimeMs: number;
   readonly latitudeDeg: number;
+  readonly longitudeDeg: number;
   readonly localSiderealTimeHours: number;
   readonly bodies: ReadonlyArray<{ bodyId: PlanetBodyId; state: PlanetEquatorialState }>;
   readonly byId: ReadonlyMap<PlanetBodyId, PlanetEquatorialState>;
@@ -334,7 +338,9 @@ export class ZenithModel implements TModel {
         const bodies = allPlanetEquatorialStates(civilMs, lat, lon);
         const byId = new Map<PlanetBodyId, PlanetEquatorialState>(bodies.map((b) => [b.bodyId, b.state]));
         return {
+          civilTimeMs: civilMs,
           latitudeDeg: lat,
+          longitudeDeg: lon,
           localSiderealTimeHours: localSiderealTimeHours(civilMs, lon),
           bodies,
           byId,

@@ -5,9 +5,12 @@
  * Keyboard Shortcuts dialog both derive from these HotkeyData instances.
  *
  * Key names follow scenery's `EnglishStringToCodeMap` (lowercase letters and
- * named keys like `plus`, `minus`, `equals`). Note that `plus` and `equals`
- * share the same physical key (code `Equal`), so they are never assigned to two
- * different actions.
+ * named keys like `plus`, `minus`, `equals`). `plus` and `equals` share the
+ * main-row physical key (code `Equal`), so they are never assigned to two
+ * different actions. Scenery resolves a pressed code to the *first* English key
+ * that lists it, and `equals` precedes `plus`, so a main-row press arrives as
+ * `equals`: a `+` binding must list both `plus` (numpad `+`) and `equals`
+ * (main row) or it only works from the numpad.
  */
 
 import { HotkeyData } from "scenerystack/scenery";
@@ -30,23 +33,23 @@ const ZenithHotkeyData = {
   }),
 
   /**
-   * Advance / rewind civil time (Ctrl + left/right), matching Ctrl-drag.
-   * Documented in the keyboard-help dialog (Meta is macOS-only, see listener).
+   * Run time forward (Ctrl+Right) or back (Ctrl+Left), matching Ctrl-drag. Steps
+   * sidereal time; the civil clock follows ~1/1.0027 as fast. Documented in the keyboard-help dialog (Meta is macOS-only, see listener).
    */
-  ADVANCE_CIVIL_TIME: new HotkeyData({
+  SCRUB_TIME: new HotkeyData({
     keys: [...CTRL_HORIZONTAL_ARROW_KEYS],
     repoName: "zenith",
-    binderName: "Advance Civil Time",
+    binderName: "Scrub Time",
   }),
 
   /**
-   * Same as {@link ADVANCE_CIVIL_TIME}, plus Meta+arrows for macOS.
+   * Same as {@link SCRUB_TIME}, plus Meta+arrows for macOS.
    * Used by the focused sky KeyboardListener; help dialog documents Ctrl only.
    */
-  ADVANCE_CIVIL_TIME_LISTENER: new HotkeyData({
+  SCRUB_TIME_LISTENER: new HotkeyData({
     keys: [...CTRL_HORIZONTAL_ARROW_KEYS, ...META_HORIZONTAL_ARROW_KEYS],
     repoName: "zenith",
-    binderName: "Advance Civil Time (with Meta)",
+    binderName: "Scrub Time (with Meta)",
   }),
 
   /**
@@ -88,10 +91,11 @@ const ZenithHotkeyData = {
   // ── Field of view ──────────────────────────────────────────────────────────
 
   /**
-   * Narrow the field of view (zoom in). `plus` is the `Equal` physical key.
+   * Narrow the field of view (zoom in). `equals` is the main-row `+` key and
+   * `plus` the numpad one (see the header note).
    */
   ZOOM_IN: new HotkeyData({
-    keys: ["plus"],
+    keys: ["equals", "plus"],
     repoName: "zenith",
     binderName: "Zoom In",
   }),
@@ -156,9 +160,9 @@ const ZenithHotkeyData = {
     binderName: "Increase Time Rate",
   }),
 
-  /** Advance the clock by one sidereal day. */
+  /** Advance the clock by one sidereal day (main-row or numpad `+`, see the header note). */
   TIME_DAY_FORWARD: new HotkeyData({
-    keys: ["shift+plus"],
+    keys: ["shift+equals", "shift+plus"],
     repoName: "zenith",
     binderName: "Advance One Sidereal Day",
   }),

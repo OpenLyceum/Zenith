@@ -213,4 +213,26 @@ describe("PlanetariumSkyNode", () => {
     skyNode.updateDirty();
     expect(gridShapeSpy).toHaveBeenCalledTimes(2);
   });
+
+  it("loads the deep catalog on demand and redraws with it once loaded", async () => {
+    // Private hook: the star path's shape grows by one arc per drawn star.
+    const starsPath = (skyNode as unknown as { starsPath: { shape: { subpaths: unknown[] } | null } }).starsPath;
+    model.showAtmosphereProperty.value = false;
+    model.showHorizonProperty.value = false;
+    model.magnitudeLimitProperty.value = model.magnitudeLimitProperty.range.max;
+    skyNode.updateDirty();
+    const brightCount = starsPath.shape?.subpaths.length ?? 0;
+    expect(brightCount).toBeGreaterThan(0);
+
+    // The first redraw with the preference on starts the import and keeps the
+    // bright catalog on screen until it resolves.
+    model.deepStarCatalogProperty.value = true;
+    skyNode.updateDirty();
+    expect(starsPath.shape?.subpaths.length ?? 0).toBe(brightCount);
+
+    await vi.waitFor(() => {
+      skyNode.updateDirty();
+      expect(starsPath.shape?.subpaths.length ?? 0).toBeGreaterThan(brightCount);
+    });
+  });
 });

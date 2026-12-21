@@ -121,7 +121,7 @@ in `src/ZenithConstants.ts`. Named location / epoch tables:
 
 - `step(dt)` advances `TimeModel` and civil time by
   `dt × CIVIL_HOURS_PER_SIM_SECOND × timeRate`, then resyncs LST.
-- `advanceSiderealTime` — Ctrl-drag, Ctrl+arrows, ±1 sidereal-day buttons (stars move 1:1 with gesture).
+- `advanceSiderealTime` — Ctrl-drag, Ctrl+arrows (right = forward, left = back), ±1 sidereal-day buttons.
 - `advanceCivilTimeHours` — available for explicit civil jumps; not used for Ctrl-drag.
 - `reset()` restores every Property and the timer (including presets, rate index,
   and selection). Preference-backed overlays that live in Preferences
@@ -200,7 +200,7 @@ Wired in `attachPlanetariumInteraction` and control-panel listeners:
 | Input | Effect |
 |---|---|
 | Drag / arrows | Pan look az/alt |
-| Ctrl-drag / Ctrl+arrows | **Advance sidereal time** (`advanceSiderealTime`; civil clock follows ~1/1.0027×) |
+| Ctrl-drag / Ctrl+arrows | **Scrub sidereal time**: right = forward, left = back (`advanceSiderealTime`; civil clock follows ~1/1.0027×) |
 | Shift-click | Measure angular distance between two points |
 | Click (small motion) | Select nearest **named** star or planet (38 + 9 bodies) |
 | N / P | Cycle selectable named objects in the FOV |

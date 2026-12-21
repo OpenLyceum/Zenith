@@ -57,8 +57,9 @@ $-30000\times$). At $1\times$, the simulation runs in real time (one second of
 wall time corresponds to one second of civil time).
 
 Play, pause, Ctrl-drag on the sky, and date presets all update the civil clock. **Ctrl-drag and
-Ctrl+arrow keys advance sidereal time** (stars move 1:1 with the gesture; civil time advances ~1/1.0027
-as fast). The ±1 sidereal-day buttons also advance sidereal time by exactly 24 h.
+Ctrl+arrow keys step sidereal time**: dragging right or pressing Ctrl+Right runs time forward, left runs it
+back, like a timeline. Facing south (the default view) the stars follow the pointer westward; civil time
+advances ~1/1.0027 as fast. The ±1 sidereal-day buttons also advance sidereal time by exactly 24 h.
 
 Date/time presets target classroom epochs (≈ 18:00 UTC so day/night contrast
 works across many longitudes):

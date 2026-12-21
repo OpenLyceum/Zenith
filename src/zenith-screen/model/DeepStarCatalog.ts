@@ -19,8 +19,9 @@
  * Storage: the packed bytes are embedded as base64 below so the catalog ships
  * in every build mode (including single-file, where copyPublicDir is false and
  * no runtime fetch is possible) and is CSP-safe (no connect-src / data: needed).
- * It is decoded lazily on first access via getDeepStarData so the decode cost
- * is paid only when the preference is turned on.
+ * PlanetariumSkyNode loads this module with a dynamic `import()` the first time
+ * the preference is on, so it ships as its own chunk (folded back into the one
+ * file by `--mode single`), and getDeepStarData decodes it once on first access.
  */
 
 import ZenithNamespace from "../../ZenithNamespace.js";
@@ -3459,7 +3460,10 @@ const DEEP_STAR_BASE64 = [
 
 const FLOATS_PER_STAR = 3;
 
-let cache: { readonly data: Float32Array; readonly count: number } | null = null;
+/** Flat [raHours, decDeg, vmag] triples sorted by vmag, plus the star count. */
+export type DeepStarData = { readonly data: Float32Array; readonly count: number };
+
+let cache: DeepStarData | null = null;
 
 function decode(): Float32Array {
   const binary = atob(DEEP_STAR_BASE64);
@@ -3478,7 +3482,7 @@ function decode(): Float32Array {
  * Because the catalog is sorted by ascending magnitude, a renderer culling by
  * `mag > magLimit` may break out of its loop early once the threshold is passed.
  */
-export function getDeepStarData(): { readonly data: Float32Array; readonly count: number } {
+export function getDeepStarData(): DeepStarData {
   if (cache === null) {
     const data = decode();
     cache = { data, count: data.length / FLOATS_PER_STAR };

@@ -6,7 +6,8 @@
  * Focus-based (fire only when the sky view has focus, since they mirror pointer
  * gestures and share arrow keys / Escape with other focusable controls):
  *   - plain drag / arrow keys       → pan look az/alt
- *   - Ctrl/Meta-drag / Ctrl+arrows  → advance civil time (LST follows)
+ *   - Ctrl/Meta-drag / Ctrl+arrows  → run time forward (right) or back (left);
+ *                                     steps sidereal time, civil time follows
  *   - click (small motion)          → select nearest named star / planet
  *   - Shift-click                   → angular-distance measure points
  *   - Escape                        → clear selection / measurement
@@ -209,7 +210,10 @@ export const attachPlanetariumInteraction = <T extends Node>(
       const dy = p.y - lastPoint.y;
       totalMove = p.distance(startPoint);
       if (dragMode === "time") {
-        model.advanceSiderealTime(-dx * TIME_DRAG_HOURS_PER_PIXEL);
+        // Drag right (or Ctrl+Right) runs time forward, like a timeline. Facing
+        // south — the default view — the sky turns westward (screen right), so
+        // the stars follow the pointer.
+        model.advanceSiderealTime(dx * TIME_DRAG_HOURS_PER_PIXEL);
       } else {
         // Grab-and-drag the sky: content follows the pointer. Dragging right
         // moves the sky right, revealing lower azimuth at the center;
@@ -238,12 +242,13 @@ export const attachPlanetariumInteraction = <T extends Node>(
   const lookPanListener = new KeyboardListener({
     keyStringProperties: HotkeyData.combineKeyStringProperties([
       ZenithHotkeyData.LOOK_PAN,
-      ZenithHotkeyData.ADVANCE_CIVIL_TIME_LISTENER,
+      ZenithHotkeyData.SCRUB_TIME_LISTENER,
     ]),
     fireOnHold: true,
     fire: (_event, keysPressed) => {
-      if (ZenithHotkeyData.ADVANCE_CIVIL_TIME_LISTENER.hasKeyStroke(keysPressed)) {
-        const sign = keysPressed.includes("arrowLeft") ? 1 : -1;
+      if (ZenithHotkeyData.SCRUB_TIME_LISTENER.hasKeyStroke(keysPressed)) {
+        // Right advances, left rewinds — the same direction as Ctrl-drag.
+        const sign = keysPressed.includes("arrowRight") ? 1 : -1;
         model.advanceSiderealTime(sign * TIME_KEYBOARD_STEP_HOURS);
         return;
       }

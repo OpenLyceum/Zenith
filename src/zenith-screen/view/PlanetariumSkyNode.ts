@@ -50,7 +50,7 @@ import {
   BRIGHT_STAR_RA_HOURS,
 } from "../model/BrightStarCatalog.js";
 import { CONSTELLATION_FIGURES, constellationStarById } from "../model/ConstellationLines.js";
-import { getDeepStarData } from "../model/DeepStarCatalog.js";
+import type { DeepStarData } from "../model/DeepStarCatalog.js";
 import { NAMED_BRIGHT_STARS, namedStarById } from "../model/NamedBrightStars.js";
 import type { SelectedSkyObject } from "../model/SelectedSkyObject.js";
 import { solarSystemBodyVisual } from "../model/SolarSystemBodies.js";
@@ -193,6 +193,15 @@ export class PlanetariumSkyNode extends Node {
    * keep firing `skyDirty = true` into a node that's no longer in the scene.
    */
   private readonly disposers: (() => void)[] = [];
+
+  /**
+   * The opt-in deep catalog, loaded on first use through a dynamic `import()` so
+   * its ~400 kB of embedded data stays out of the initial chunk (the single-file
+   * build folds it back in). Null until loaded; the bright catalog is drawn
+   * meanwhile, and a failed load leaves it at that.
+   */
+  private deepStarData: DeepStarData | null = null;
+  private deepStarLoadStarted = false;
 
   public constructor(model: ZenithModel, options: PlanetariumSkyNodeOptions) {
     super({ pickable: true });
@@ -984,8 +993,9 @@ export class PlanetariumSkyNode extends Node {
     const hideBelowHorizon = this.model.showHorizonProperty.value;
     const precession = this.model.precessionMatrix;
 
-    if (this.model.deepStarCatalogProperty.value) {
-      const { data, count } = getDeepStarData();
+    const deepStarData = this.model.deepStarCatalogProperty.value ? this.loadDeepStarData() : null;
+    if (deepStarData) {
+      const { data, count } = deepStarData;
       for (let i = 0; i < count; i++) {
         const mag = data[i * 3 + 2];
         // Catalog is sorted ascending by magnitude, so stop early past the limit.
@@ -1014,6 +1024,26 @@ export class PlanetariumSkyNode extends Node {
       }
     }
     return shape;
+  }
+
+  /** The deep catalog if loaded; otherwise starts loading it (once) and returns null. */
+  private loadDeepStarData(): DeepStarData | null {
+    if (this.deepStarData || this.deepStarLoadStarted) {
+      return this.deepStarData;
+    }
+    this.deepStarLoadStarted = true;
+    import("../model/DeepStarCatalog.js")
+      .then((catalog) => {
+        if (this.isDisposed) {
+          return;
+        }
+        this.deepStarData = catalog.getDeepStarData();
+        this.skyDirty = true;
+      })
+      .catch(() => {
+        // Keep drawing the bright catalog; the preference still reads as on.
+      });
+    return null;
   }
 
   private redrawStarLabels(): void {

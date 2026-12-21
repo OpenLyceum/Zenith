@@ -489,6 +489,12 @@ export class ZenithScreenView extends ScreenView {
       },
     });
     this.addChild(infoButton);
+    // The lazily built dialog is not a child of this view, so the subtree walk in
+    // dispose() would miss it.
+    this.disposers.push(() => {
+      infoDialog?.dispose();
+      infoDialog = null;
+    });
 
     const updateChromeLayout = (): void => {
       const visibleBounds = this.visibleBoundsProperty.value;

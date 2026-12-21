@@ -1,3 +1,4 @@
+import { eventCodeToEnglishString, type OneKeyStroke } from "scenerystack/scenery";
 import { describe, expect, it } from "vitest";
 import ZenithHotkeyData from "../src/common/ZenithHotkeyData.js";
 
@@ -35,6 +36,26 @@ describe("Keyboard shortcut data", () => {
     ].map((p) => p.value);
     for (const tk of toggleKeys) {
       expect(otherKeys).not.toContain(tk);
+    }
+  });
+
+  // Scenery resolves a key code to the first English key that lists it, so the
+  // main-row `+` (code `Equal`) arrives as `equals`, never `plus`.
+  it("zoom in and day forward accept both the main-row and numpad + keys", () => {
+    for (const code of ["Equal", "NumpadAdd"]) {
+      const key = eventCodeToEnglishString(code);
+      expect(key).not.toBeNull();
+      expect(ZenithHotkeyData.ZOOM_IN.hasKeyStroke(key as OneKeyStroke)).toBe(true);
+      expect(ZenithHotkeyData.TIME_DAY_FORWARD.hasKeyStroke(`shift+${key}` as OneKeyStroke)).toBe(true);
+    }
+  });
+
+  it("zoom out and day backward accept both the main-row and numpad - keys", () => {
+    for (const code of ["Minus", "NumpadSubtract"]) {
+      const key = eventCodeToEnglishString(code);
+      expect(key).not.toBeNull();
+      expect(ZenithHotkeyData.ZOOM_OUT.hasKeyStroke(key as OneKeyStroke)).toBe(true);
+      expect(ZenithHotkeyData.TIME_DAY_BACKWARD.hasKeyStroke(`shift+${key}` as OneKeyStroke)).toBe(true);
     }
   });
 });

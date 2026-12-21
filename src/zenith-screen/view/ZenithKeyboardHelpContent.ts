@@ -107,7 +107,7 @@ export class ZenithKeyboardHelpContent extends TwoColumnKeyboardHelpContent {
     const dayForwardIcon = KeyboardHelpIconFactory.iconPlusIcon(TextKeyNode.shift(), new TextKeyNode("+"));
     const dayBackwardIcon = KeyboardHelpIconFactory.iconPlusIcon(TextKeyNode.shift(), new TextKeyNode("\u2212"));
     const timeSection = new KeyboardHelpSection(kb.timeStringProperty, [
-      KeyboardHelpSectionRow.fromHotkeyData(ZenithHotkeyData.ADVANCE_CIVIL_TIME, {
+      KeyboardHelpSectionRow.fromHotkeyData(ZenithHotkeyData.SCRUB_TIME, {
         labelStringProperty: kb.advanceCivilTimeStringProperty,
         pdomLabelStringProperty: kb.advanceCivilTimeDescriptionStringProperty,
         icon: ctrlLeftRightArrowIcon(),

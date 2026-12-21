@@ -10,7 +10,7 @@ import {
   DerivedProperty,
   DynamicProperty,
   PatternStringProperty,
-  Property,
+  StringProperty,
   type TReadOnlyProperty,
 } from "scenerystack/axon";
 import { Node, Text, VBox } from "scenerystack/scenery";
@@ -20,7 +20,12 @@ import { bodyNameProperty } from "../../common/bodyName.js";
 import { formatDeg, formatDuration, formatHours, formatMag } from "../../common/format.js";
 import { nextBodyEvents } from "../../common/sky/BodyEvents.js";
 import { formatLocalSolarTime } from "../../common/sky/civilDateTime.js";
-import { bodyElongation, constellationAt } from "../../common/sky/PlanetEphemeris.js";
+import {
+  bodyElongation,
+  constellationAt,
+  type ElongationState,
+  type PlanetBodyId,
+} from "../../common/sky/PlanetEphemeris.js";
 import { rotateEquatorial } from "../../common/sky/Precession.js";
 import { equatorialToHorizontal, riseSetInfo, solarHoursUntilLst } from "../../common/sky/SkyCoordinates.js";
 import { ZENITH_CHECKBOX_OPTIONS } from "../../common/ZenithControlOptions.js";
@@ -32,6 +37,7 @@ import type { ZenithModel } from "../model/ZenithModel.js";
 import { starNameProperty } from "./skyObjectNames.js";
 
 const MS_PER_HOUR = 3600 * 1000;
+const MS_PER_MINUTE = 60 * 1000;
 
 type SelectionCoords = {
   kind: "star" | "planet" | "none";
@@ -219,14 +225,11 @@ export class SelectedObjectReadout extends Node {
     );
     const nameProperty = new DynamicProperty(nameSourceProperty);
 
+    // Depends on the snapshot alone (not also latitude / LST / civil time): it
+    // carries all of them for one instant, so a time step recomputes this once.
     const coordsProperty = new DerivedProperty(
-      [
-        model.selectedObjectProperty,
-        model.skySnapshotProperty,
-        model.latitudeProperty,
-        model.localSiderealTimeHoursProperty,
-      ],
-      (selected, _snapshot, lat, lst) => buildCoords(model, selected, lat, lst),
+      [model.selectedObjectProperty, model.skySnapshotProperty],
+      (selected, snapshot) => buildCoords(model, selected, snapshot.latitudeDeg, snapshot.localSiderealTimeHours),
     );
 
     const magProperty = new DerivedProperty([coordsProperty], (s) => (s.kind === "none" ? "—" : formatMag(s.mag)));
@@ -261,31 +264,51 @@ export class SelectedObjectReadout extends Node {
     // string group. Planets drift between constellations as time advances, so
     // this re-resolves from the live equatorial coordinates.
     const constellations = new Map(Object.entries(stringManager.getConstellationStrings()));
+    // All 88 astronomy-engine names map to a `constellations` key today; this
+    // owned fallback (astronomy-engine's English name) covers any future gap
+    // without allocating a new, never-disposed Property on every recompute.
+    const constellationFallbackProperty = new StringProperty("");
     const constellationSourceProperty = new DerivedProperty([coordsProperty], (s): TReadOnlyProperty<string> => {
       if (s.kind === "none") {
         return controls.selectedNoneStringProperty; // hidden while unselected; harmless placeholder
       }
       const j2000 = rotateEquatorial(s.raHours, s.decDeg, model.precessionMatrix, true);
       const { key, name } = constellationAt(j2000.raHours, j2000.decDeg);
-      return constellations.get(`${key}StringProperty`) ?? new Property(name);
+      const localized = constellations.get(`${key}StringProperty`);
+      if (localized) {
+        return localized;
+      }
+      constellationFallbackProperty.value = name;
+      return constellationFallbackProperty;
     });
     const constellationNameProperty = new DynamicProperty(constellationSourceProperty);
 
     // Elongation from the Sun (planets only, not the Sun itself). East = evening
     // side of the Sun, West = morning side, in place of a signed angle.
+    // Elongation drifts by well under 0.01° a minute (the Moon is fastest), so
+    // the astronomy-engine call is memoized per body per civil minute instead of
+    // re-run on every frame while the clock plays.
+    let elongationMemo: { key: string; value: ElongationState | null } | null = null;
+    const memoizedElongation = (bodyId: PlanetBodyId, civilMs: number): ElongationState | null => {
+      const minute = Math.floor(civilMs / MS_PER_MINUTE);
+      const key = `${bodyId}:${minute}`;
+      if (elongationMemo?.key !== key) {
+        elongationMemo = { key, value: bodyElongation(bodyId, minute * MS_PER_MINUTE) };
+      }
+      return elongationMemo.value;
+    };
     const elongationProperty = new DerivedProperty(
       [
         model.selectedObjectProperty,
         model.skySnapshotProperty,
-        model.civilTimeMsProperty,
         controls.elongationEastStringProperty,
         controls.elongationWestStringProperty,
       ],
-      (selected, _snapshot, civilMs, eastLabel, westLabel) => {
+      (selected, snapshot, eastLabel, westLabel) => {
         if (selected?.kind !== "planet") {
           return null;
         }
-        const elong = bodyElongation(selected.id, civilMs);
+        const elong = memoizedElongation(selected.id, snapshot.civilTimeMs);
         if (!elong) {
           return null;
         }
@@ -366,15 +389,16 @@ export class SelectedObjectReadout extends Node {
 
     // ── Rise / set / transit (event times relative to now, at the sidereal rate) ──
     const visibilityProperty = new DerivedProperty(
-      [
-        model.selectedObjectProperty,
-        model.skySnapshotProperty,
-        model.latitudeProperty,
-        model.localSiderealTimeHoursProperty,
-        model.civilTimeMsProperty,
-        model.longitudeProperty,
-      ],
-      (selected, _snapshot, lat, lst, civilMs, lon) => buildVisibility(model, selected, lat, lst, civilMs, lon),
+      [model.selectedObjectProperty, model.skySnapshotProperty],
+      (selected, snapshot) =>
+        buildVisibility(
+          model,
+          selected,
+          snapshot.latitudeDeg,
+          snapshot.localSiderealTimeHours,
+          snapshot.civilTimeMs,
+          snapshot.longitudeDeg,
+        ),
     );
 
     const durationDependencies = [
@@ -547,6 +571,7 @@ export class SelectedObjectReadout extends Node {
       visibilityProperty.dispose();
       elongationProperty.dispose();
       trackEnabledProperty.dispose();
+      constellationFallbackProperty.dispose();
     });
   }
 

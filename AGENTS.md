@@ -36,7 +36,7 @@ SceneryStack **first-person planetarium** for the night sky. Observer location, 
 
 **Gotchas**
 
-- **Ctrl-drag** and **Ctrl+arrow keys** advance **sidereal time** (stars move 1:1 with gesture); civil time advances ~1/1.0027 as fast.
+- **Ctrl-drag** and **Ctrl+arrow keys** scrub **sidereal time** like a timeline: right = forward, left = back (`SCRUB_TIME` hotkeys). Facing south (the default) the stars follow the pointer; facing the pole they don't, and the drag gain (`TIME_DRAG_HOURS_PER_PIXEL`) is not 1:1 with the pan. Civil time advances ~1/1.0027 as fast.
 - Civil time is bounded by `CIVIL_TIME_MS_RANGE` (derived from `CIVIL_YEAR_RANGE`, 1900–2100). Route every write that could leave that span through `setCivilTimeMs()`; the `date` query parameter rejects out-of-range epochs rather than clamping them.
 - `epochPresetProperty` only flips to `CUSTOM` once civil time is a full minute off the preset — the timer starts playing, so a tighter test would mark it CUSTOM on the first frame and the combo could never show a preset.
 - Reset All restores model Properties but **not** preference-backed overlays (`showStarLabels`, `showConstellations`, `showPlanetLabels`, `deepStarCatalog`).
