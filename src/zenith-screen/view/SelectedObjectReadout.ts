@@ -3,7 +3,9 @@
  *
  * Compact control-panel readout for the currently selected named star or planet:
  * name, type, constellation, magnitude, equatorial + horizontal coordinates,
- * solar elongation (planets), and rise / set / transit times.
+ * solar elongation (planets), and rise / set / transit times. Each visible line
+ * also has an accessible paragraph, so screen readers get the same facts. The
+ * track checkbox and the measure button act on the selection.
  */
 
 import {
@@ -15,9 +17,8 @@ import {
 } from "scenerystack/axon";
 import { Node, Text, VBox } from "scenerystack/scenery";
 import { PhetFont } from "scenerystack/scenery-phet";
-import { Checkbox } from "scenerystack/sun";
-import { bodyNameProperty } from "../../common/bodyName.js";
-import { formatDeg, formatDuration, formatHours, formatMag } from "../../common/format.js";
+import { Checkbox, RectangularPushButton } from "scenerystack/sun";
+import { formatAzimuth, formatDeg, formatDuration, formatHours, formatMag } from "../../common/format.js";
 import { nextBodyEvents } from "../../common/sky/BodyEvents.js";
 import { formatLocalSolarTime } from "../../common/sky/civilDateTime.js";
 import {
@@ -28,13 +29,15 @@ import {
 } from "../../common/sky/PlanetEphemeris.js";
 import { rotateEquatorial } from "../../common/sky/Precession.js";
 import { equatorialToHorizontal, riseSetInfo, solarHoursUntilLst } from "../../common/sky/SkyCoordinates.js";
+import { FLAT_RECTANGULAR_BUTTON_OPTIONS, LIGHT_SURFACE_TEXT_FILL } from "../../common/ZenithButtonOptions.js";
 import { ZENITH_CHECKBOX_OPTIONS } from "../../common/ZenithControlOptions.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import ZenithColors from "../../ZenithColors.js";
 import { CONTROL_FONT_SIZE, CONTROL_PANEL_WIDTH, SIDEREAL_HOURS_PER_SOLAR_HOUR } from "../../ZenithConstants.js";
 import type { SelectedSkyObject } from "../model/SelectedSkyObject.js";
 import type { ZenithModel } from "../model/ZenithModel.js";
-import { starNameProperty } from "./skyObjectNames.js";
+import { measureFromSelection } from "./accessibleResponses.js";
+import { objectNameProperty } from "./skyObjectNames.js";
 
 const MS_PER_HOUR = 3600 * 1000;
 const MS_PER_MINUTE = 60 * 1000;
@@ -46,24 +49,6 @@ type SelectionCoords = {
   decDeg: number;
   altDeg: number;
   azDeg: number;
-};
-
-/**
- * The localized name Property of the selection (or the empty-selection label).
- * The readout follows this Property itself, so a language change updates the
- * name whatever order the string Properties change in.
- */
-const objectNameProperty = (
-  selected: SelectedSkyObject | null,
-  noneLabelProperty: TReadOnlyProperty<string>,
-): TReadOnlyProperty<string> => {
-  if (!selected) {
-    return noneLabelProperty;
-  }
-  if (selected.kind === "star") {
-    return starNameProperty(selected.id);
-  }
-  return bodyNameProperty(selected.id);
 };
 
 const buildCoords = (
@@ -91,7 +76,14 @@ const buildCoords = (
 };
 
 type Visibility = {
-  kind: "none" | "risesSets" | "circumpolar" | "neverRises";
+  /**
+   * "circumpolar" / "neverRises" hold for good and apply to stars; the Sun, Moon
+   * and planets move, so theirs are "staysUp" / "staysDown" for the next day.
+   */
+  kind: "none" | "risesSets" | "circumpolar" | "neverRises" | "staysUp" | "staysDown";
+  /** Near the limit of visibility a moving body may only rise or only set in the next day. */
+  hasRise: boolean;
+  hasSet: boolean;
   riseInHours: number;
   riseAzDeg: number;
   riseClock: string;
@@ -105,6 +97,8 @@ type Visibility = {
 
 const NO_VISIBILITY: Visibility = {
   kind: "none",
+  hasRise: false,
+  hasSet: false,
   riseInHours: 0,
   riseAzDeg: 0,
   riseClock: "—",
@@ -142,28 +136,30 @@ const buildVisibility = (
   if (selected.kind === "planet") {
     const events = nextBodyEvents(selected.id, civilTimeMs, lat, longitudeDeg);
     if (events.band === "neverRises") {
-      return { ...NO_VISIBILITY, kind: "neverRises" };
+      return { ...NO_VISIBILITY, kind: "staysDown" };
     }
     const transit = events.transit;
     const transitInHours = transit ? (transit.timeMs - civilTimeMs) / MS_PER_HOUR : 0;
-    if (events.band === "circumpolar" || !events.rise || !events.set) {
+    if (events.band === "circumpolar") {
       return {
         ...NO_VISIBILITY,
-        kind: "circumpolar",
+        kind: "staysUp",
         transitInHours,
         transitAltDeg: transit?.altitudeDeg ?? 0,
         transitClock: clockAt(transitInHours),
       };
     }
-    const riseInHours = (events.rise.timeMs - civilTimeMs) / MS_PER_HOUR;
-    const setInHours = (events.set.timeMs - civilTimeMs) / MS_PER_HOUR;
+    const riseInHours = events.rise ? (events.rise.timeMs - civilTimeMs) / MS_PER_HOUR : 0;
+    const setInHours = events.set ? (events.set.timeMs - civilTimeMs) / MS_PER_HOUR : 0;
     return {
       kind: "risesSets",
+      hasRise: events.rise !== null,
+      hasSet: events.set !== null,
       riseInHours,
-      riseAzDeg: events.rise.azimuthDeg,
+      riseAzDeg: events.rise?.azimuthDeg ?? 0,
       riseClock: clockAt(riseInHours),
       setInHours,
-      setAzDeg: events.set.azimuthDeg,
+      setAzDeg: events.set?.azimuthDeg ?? 0,
       setClock: clockAt(setInHours),
       transitInHours,
       transitAltDeg: transit?.altitudeDeg ?? 0,
@@ -189,6 +185,8 @@ const buildVisibility = (
   const setInHours = solarHoursUntilLst(lst, info.setLstHours, SIDEREAL_HOURS_PER_SOLAR_HOUR);
   return {
     kind: "risesSets",
+    hasRise: true,
+    hasSet: true,
     riseInHours,
     riseAzDeg: info.riseAzimuthDeg ?? 0,
     riseClock: clockAt(riseInHours),
@@ -236,7 +234,7 @@ export class SelectedObjectReadout extends Node {
     const raProperty = new DerivedProperty([coordsProperty], (s) => (s.kind === "none" ? "—" : formatHours(s.raHours)));
     const decProperty = new DerivedProperty([coordsProperty], (s) => (s.kind === "none" ? "—" : formatDeg(s.decDeg)));
     const altProperty = new DerivedProperty([coordsProperty], (s) => (s.kind === "none" ? "—" : formatDeg(s.altDeg)));
-    const azProperty = new DerivedProperty([coordsProperty], (s) => (s.kind === "none" ? "—" : formatDeg(s.azDeg)));
+    const azProperty = new DerivedProperty([coordsProperty], (s) => (s.kind === "none" ? "—" : formatAzimuth(s.azDeg)));
 
     // Type: the Sun is a star, the Moon its own kind, everything else a planet.
     const typeNameProperty = new DerivedProperty(
@@ -328,9 +326,25 @@ export class SelectedObjectReadout extends Node {
 
     const nameText = new Text(
       pattern(new PatternStringProperty(controls.selectedObjectStringProperty, { name: nameProperty })),
-      { font: labelFont, fill: ZenithColors.accentColorProperty, maxWidth },
+      {
+        font: labelFont,
+        fill: ZenithColors.accentColorProperty,
+        maxWidth,
+        // One spoken sentence covers the name, magnitude and both coordinate lines.
+        accessibleParagraph: pattern(
+          new PatternStringProperty(a11y.selectedAnnouncementStringProperty, {
+            name: nameProperty,
+            mag: magProperty,
+            ra: raProperty,
+            dec: decProperty,
+            alt: altProperty,
+            az: azProperty,
+          }),
+        ),
+      },
     );
     const noneText = new Text(controls.selectedNoneStringProperty, {
+      accessibleParagraph: controls.selectedNoneStringProperty,
       font: labelFont,
       fill: ZenithColors.textColorProperty,
       maxWidth,
@@ -361,30 +375,31 @@ export class SelectedObjectReadout extends Node {
       ),
       { font: labelFont, fill: ZenithColors.textColorProperty, maxWidth },
     );
-    const typeText = new Text(
-      pattern(new PatternStringProperty(controls.selectedTypeStringProperty, { type: typeNameProperty })),
-      {
+    // A line whose visible wording also reads well aloud.
+    const spokenText = (stringProperty: TReadOnlyProperty<string>): Text =>
+      new Text(stringProperty, {
         font: labelFont,
         fill: ZenithColors.textColorProperty,
         maxWidth,
-      },
+        accessibleParagraph: stringProperty,
+      });
+    const typeText = spokenText(
+      pattern(new PatternStringProperty(controls.selectedTypeStringProperty, { type: typeNameProperty })),
     );
-    const constellationText = new Text(
+    const constellationText = spokenText(
       pattern(
         new PatternStringProperty(controls.selectedConstellationStringProperty, {
           constellation: constellationNameProperty,
         }),
       ),
-      { font: labelFont, fill: ZenithColors.textColorProperty, maxWidth },
     );
-    const elongationText = new Text(
+    const elongationText = spokenText(
       pattern(
         new PatternStringProperty(controls.selectedElongationStringProperty, {
           deg: elongDegProperty,
           dir: elongDirProperty,
         }),
       ),
-      { font: labelFont, fill: ZenithColors.textColorProperty, maxWidth },
     );
 
     // ── Rise / set / transit (event times relative to now, at the sidereal rate) ──
@@ -409,12 +424,12 @@ export class SelectedObjectReadout extends Node {
     const riseTimeProperty = new DerivedProperty(durationDependencies, (v, hour, minute) =>
       formatDuration(v.riseInHours, hour, minute),
     );
-    const riseAzProperty = new DerivedProperty([visibilityProperty], (v) => formatDeg(v.riseAzDeg));
+    const riseAzProperty = new DerivedProperty([visibilityProperty], (v) => formatAzimuth(v.riseAzDeg));
     const riseClockProperty = new DerivedProperty([visibilityProperty], (v) => v.riseClock);
     const setTimeProperty = new DerivedProperty(durationDependencies, (v, hour, minute) =>
       formatDuration(v.setInHours, hour, minute),
     );
-    const setAzProperty = new DerivedProperty([visibilityProperty], (v) => formatDeg(v.setAzDeg));
+    const setAzProperty = new DerivedProperty([visibilityProperty], (v) => formatAzimuth(v.setAzDeg));
     const setClockProperty = new DerivedProperty([visibilityProperty], (v) => v.setClock);
     const transitTimeProperty = new DerivedProperty(durationDependencies, (v, hour, minute) =>
       formatDuration(v.transitInHours, hour, minute),
@@ -422,46 +437,46 @@ export class SelectedObjectReadout extends Node {
     const transitAltProperty = new DerivedProperty([visibilityProperty], (v) => formatDeg(v.transitAltDeg));
     const transitClockProperty = new DerivedProperty([visibilityProperty], (v) => v.transitClock);
 
-    const eventTextOptions = { font: labelFont, fill: ZenithColors.textColorProperty, maxWidth };
-    const riseText = new Text(
-      pattern(
-        new PatternStringProperty(controls.selectedRiseStringProperty, {
-          time: riseTimeProperty,
-          clock: riseClockProperty,
-          az: riseAzProperty,
-        }),
-      ),
-      eventTextOptions,
-    );
-    const setText = new Text(
-      pattern(
-        new PatternStringProperty(controls.selectedSetStringProperty, {
-          time: setTimeProperty,
-          clock: setClockProperty,
-          az: setAzProperty,
-        }),
-      ),
-      eventTextOptions,
-    );
-    const transitText = new Text(
-      pattern(
-        new PatternStringProperty(controls.selectedTransitStringProperty, {
-          time: transitTimeProperty,
-          clock: transitClockProperty,
-          alt: transitAltProperty,
-        }),
-      ),
-      eventTextOptions,
-    );
-    const circumpolarText = new Text(controls.selectedCircumpolarStringProperty, eventTextOptions);
-    const neverRisesText = new Text(controls.selectedNeverRisesStringProperty, eventTextOptions);
+    // The visible lines abbreviate ("az", a bare clock time); the spoken ones do not.
+    const eventText = <Values extends Record<string, TReadOnlyProperty<string>>>(
+      visiblePatternProperty: TReadOnlyProperty<string>,
+      spokenPatternProperty: TReadOnlyProperty<string>,
+      values: Values,
+    ): Text =>
+      new Text(pattern(new PatternStringProperty(visiblePatternProperty, values)), {
+        font: labelFont,
+        fill: ZenithColors.textColorProperty,
+        maxWidth,
+        accessibleParagraph: pattern(new PatternStringProperty(spokenPatternProperty, values)),
+      });
+    const riseText = eventText(controls.selectedRiseStringProperty, a11y.riseDescriptionStringProperty, {
+      time: riseTimeProperty,
+      clock: riseClockProperty,
+      az: riseAzProperty,
+    });
+    const setText = eventText(controls.selectedSetStringProperty, a11y.setDescriptionStringProperty, {
+      time: setTimeProperty,
+      clock: setClockProperty,
+      az: setAzProperty,
+    });
+    const transitText = eventText(controls.selectedTransitStringProperty, a11y.transitDescriptionStringProperty, {
+      time: transitTimeProperty,
+      clock: transitClockProperty,
+      alt: transitAltProperty,
+    });
+    const circumpolarText = spokenText(controls.selectedCircumpolarStringProperty);
+    const neverRisesText = spokenText(controls.selectedNeverRisesStringProperty);
+    const staysUpText = spokenText(controls.selectedStaysUpStringProperty);
+    const staysDownText = spokenText(controls.selectedStaysDownStringProperty);
 
     const onVisibility = (v: Visibility): void => {
-      riseText.visible = v.kind === "risesSets";
-      setText.visible = v.kind === "risesSets";
-      transitText.visible = v.kind === "risesSets" || v.kind === "circumpolar";
+      riseText.visible = v.hasRise;
+      setText.visible = v.hasSet;
+      transitText.visible = v.kind === "risesSets" || v.kind === "circumpolar" || v.kind === "staysUp";
       circumpolarText.visible = v.kind === "circumpolar";
       neverRisesText.visible = v.kind === "neverRises";
+      staysUpText.visible = v.kind === "staysUp";
+      staysDownText.visible = v.kind === "staysDown";
     };
     visibilityProperty.link(onVisibility);
 
@@ -483,8 +498,8 @@ export class SelectedObjectReadout extends Node {
     };
     elongationProperty.link(onElongation);
 
-    // ── Track toggle (enabled only when an object is selected) ────────────────
-    const trackEnabledProperty = new DerivedProperty([model.selectedObjectProperty], (s) => s !== null);
+    // ── Track toggle and measure button (enabled only when an object is selected) ──
+    const hasSelectionProperty = new DerivedProperty([model.selectedObjectProperty], (s) => s !== null);
     const trackCheckbox = new Checkbox(
       model.trackSelectedObjectProperty,
       new Text(controls.trackSelectedStringProperty, {
@@ -496,10 +511,22 @@ export class SelectedObjectReadout extends Node {
         ...ZENITH_CHECKBOX_OPTIONS,
         // Not owned by the Checkbox (EnabledComponent only disposes an
         // enabledProperty it created), so dispose() below releases it.
-        enabledProperty: trackEnabledProperty,
+        enabledProperty: hasSelectionProperty,
         accessibleName: a11y.controls.trackSelectedStringProperty,
       },
     );
+    const measureButton: RectangularPushButton = new RectangularPushButton({
+      ...FLAT_RECTANGULAR_BUTTON_OPTIONS,
+      content: new Text(controls.measureFromSelectionStringProperty, {
+        font: labelFont,
+        fill: LIGHT_SURFACE_TEXT_FILL,
+        maxWidth,
+      }),
+      enabledProperty: hasSelectionProperty,
+      accessibleName: controls.measureFromSelectionStringProperty,
+      accessibleHelpText: a11y.controls.measureFromSelectionHelpStringProperty,
+      listener: () => measureFromSelection(measureButton, model),
+    });
 
     this.addChild(
       new VBox({
@@ -519,7 +546,10 @@ export class SelectedObjectReadout extends Node {
           setText,
           circumpolarText,
           neverRisesText,
+          staysUpText,
+          staysDownText,
           trackCheckbox,
+          measureButton,
         ],
       }),
     );
@@ -570,7 +600,7 @@ export class SelectedObjectReadout extends Node {
       coordsProperty.dispose();
       visibilityProperty.dispose();
       elongationProperty.dispose();
-      trackEnabledProperty.dispose();
+      hasSelectionProperty.dispose();
       constellationFallbackProperty.dispose();
     });
   }

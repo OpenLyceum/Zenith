@@ -83,8 +83,8 @@ const LINE_BREAK_FRACTION = 0.5;
 const SELECTION_RING_PADDING_PX = 4;
 /** Altitude (degrees) at which the zenith marker is drawn. */
 const ZENITH_MARKER_ALTITUDE_DEG = 90;
-/** Stars dimmer than this effective visibility are not click/keyboard selectable. */
-const STAR_SELECTABLE_MIN_VISIBILITY = 0.05;
+/** Stars and planets dimmer than this effective visibility are not click/keyboard selectable. */
+const SELECTABLE_MIN_VISIBILITY = 0.05;
 /** Constellation name labels appear only above this effective star visibility. */
 const CONSTELLATION_LABEL_MIN_VISIBILITY = 0.15;
 /** Below this effective star visibility, stars and constellation lines are not drawn. */
@@ -540,6 +540,11 @@ export class PlanetariumSkyNode extends Node {
     return this.bounds2;
   }
 
+  /** Sky degrees per local pixel at the view center, at the current zoom. */
+  public degreesPerPixel(): number {
+    return this.projection.degreesPerPixel();
+  }
+
   /**
    * Finds the nearest named star or planet to a view-coordinate click, within
    * {@link SELECTION_HIT_RADIUS_PX}. Returns null if nothing is close enough.
@@ -565,8 +570,8 @@ export class PlanetariumSkyNode extends Node {
 
   /**
    * Named stars and planets currently projectable in the FOV, in a stable order
-   * for keyboard N/P cycling (west→east, then low→high). Stars fade out of the
-   * selectable set when the Sun washes them out.
+   * for keyboard N/P cycling (west→east, then low→high). Stars and planets fade
+   * out of the selectable set when the Sun washes them out.
    */
   public listSelectableObjectsInView(): SelectedSkyObject[] {
     // `this.projection` is rebuilt once per frame in redraw() and an initial
@@ -595,7 +600,7 @@ export class PlanetariumSkyNode extends Node {
       ranked.push({ object, x: point.x, y: point.y });
     };
 
-    if (starVisibility >= STAR_SELECTABLE_MIN_VISIBILITY) {
+    if (starVisibility >= SELECTABLE_MIN_VISIBILITY) {
       for (const star of NAMED_BRIGHT_STARS) {
         if (star.mag > magLimit) {
           continue;
@@ -623,6 +628,9 @@ export class PlanetariumSkyNode extends Node {
 
     if (this.model.showPlanetsProperty.value) {
       for (const entry of this.model.skySnapshotProperty.value.bodies) {
+        if (this.planetsNode.bodyVisibility(entry.bodyId, entry.state.mag) < SELECTABLE_MIN_VISIBILITY) {
+          continue;
+        }
         const { altDeg, azDeg } = equatorialToHorizontal(entry.state.raHours, entry.state.decDeg, lat, lst);
         pushIfVisible({ kind: "planet", id: entry.bodyId }, altDeg, azDeg);
       }
@@ -640,9 +648,9 @@ export class PlanetariumSkyNode extends Node {
   public equatorialAtViewPoint(viewPoint: Vector2): EquatorialCoordinates {
     const nearest = this.findNearestObject(viewPoint);
     if (nearest) {
-      const eq = this.model.equatorialOfSelected(nearest);
-      if (eq) {
-        return rotateEquatorial(eq.raHours, eq.decDeg, this.model.precessionMatrix, true);
+      const j2000 = this.model.j2000OfSelected(nearest);
+      if (j2000) {
+        return j2000;
       }
     }
     const { altDeg, azDeg } = this.projection.unproject(viewPoint);
@@ -1249,6 +1257,7 @@ export class PlanetariumSkyNode extends Node {
       const { horizon, ground } = horizonAndGroundShapes(
         (altDeg, azDeg) => this.projection.project(altDeg, azDeg),
         this.bounds2,
+        this.model.lookAzimuthDegProperty.value,
       );
       this.groundFill.shape = ground;
       this.groundFill.visible = ground !== null;

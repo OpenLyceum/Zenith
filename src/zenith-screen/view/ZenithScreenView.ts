@@ -192,6 +192,7 @@ export class ZenithScreenView extends ScreenView {
         },
         titleNodeOptions: titleOptions,
         accessibleName: a11y.controls.magnitudeLimitStringProperty,
+        accessibleHelpText: a11y.controls.magnitudeLimitHelpStringProperty,
       },
     );
 
@@ -599,6 +600,7 @@ export class ZenithScreenView extends ScreenView {
     this.locationPanel.reset();
     this.timePanel.reset();
     this.controlPanel.reset();
+    this.searchNode.reset();
   }
 
   /**

@@ -1,71 +1,83 @@
 /** Next geometric rise, set, and upper transit of a moving solar-system body. */
+import { Vector3 } from "scenerystack/dot";
 import {
-  BODY_EVENT_MAX_ITERATIONS,
-  BODY_EVENT_TOLERANCE_MS,
-  SIDEREAL_HOURS_PER_SOLAR_HOUR,
+  BODY_EVENT_EPHEMERIS_NODES,
+  BODY_EVENT_SCAN_STEP_MINUTES,
+  BODY_EVENT_SEARCH_HOURS,
 } from "../../ZenithConstants.js";
 import { bodyEquatorialOfDate, localSiderealTimeHours, type PlanetBodyId } from "./PlanetEphemeris.js";
-import {
-  type DeclinationBand,
-  equatorialToHorizontal,
-  normalizeHours,
-  type RiseSetInfo,
-  riseSetInfo,
-  solarHoursUntilLst,
-} from "./SkyCoordinates.js";
+import { type DeclinationBand, equatorialToHorizonVector, raDecToVector3 } from "./SkyCoordinates.js";
 
 const MS_PER_HOUR = 3600000;
+const MS_PER_MINUTE = 60000;
 const CACHE_BUCKET_MS = 60000;
-const HOURS_PER_DAY = 24;
+const HOURS_TO_RADIANS = Math.PI / 12;
+const DEGREES_TO_RADIANS = Math.PI / 180;
+/** Stop narrowing a crossing once it is bracketed this tightly. */
+const CROSSING_TOLERANCE_MS = 100;
 
 type BodyEvent = { timeMs: number; azimuthDeg: number; altitudeDeg: number };
 export type BodyEvents = {
+  /**
+   * What the body does over the next {@link BODY_EVENT_SEARCH_HOURS} hours:
+   * "circumpolar" stays up, "neverRises" stays down, and "risesAndSets" crosses
+   * the horizon at least once (near the limits of visibility, only one of
+   * `rise` / `set` may fall in the window).
+   */
   band: DeclinationBand;
   rise: BodyEvent | null;
   set: BodyEvent | null;
   transit: BodyEvent | null;
 };
 
-type EventKind = "rise" | "set" | "transit";
-
 const eventCache = new Map<string, BodyEvents>();
 
-const targetLst = (kind: EventKind, info: RiseSetInfo): number | null => {
-  if (kind === "rise") {
-    return info.riseLstHours;
-  }
-  return kind === "set" ? info.setLstHours : info.transitLstHours;
-};
-
-const refineEventTime = (
+/**
+ * Direction of a body (mean equator of date) as a function of hours after
+ * `startMs`, interpolated through a few ephemeris evaluations across the search
+ * window (barycentric Lagrange on equally spaced nodes).
+ */
+const interpolatedDirection = (
   bodyId: PlanetBodyId,
-  kind: EventKind,
-  initialMs: number,
+  startMs: number,
   latitudeDeg: number,
   longitudeDeg: number,
-): number | null => {
-  let estimate = initialMs;
-  for (let pass = 0; pass < BODY_EVENT_MAX_ITERATIONS; pass++) {
-    const eq = bodyEquatorialOfDate(bodyId, estimate, latitudeDeg, longitudeDeg);
-    const target = targetLst(kind, riseSetInfo(eq.raHours, eq.decDeg, latitudeDeg));
-    if (target === null) {
-      return null;
-    }
-    const lst = localSiderealTimeHours(estimate, longitudeDeg);
-    const wrapped = normalizeHours(target - lst + HOURS_PER_DAY / 2) - HOURS_PER_DAY / 2;
-    const correctionMs = (wrapped / SIDEREAL_HOURS_PER_SOLAR_HOUR) * MS_PER_HOUR;
-    estimate += correctionMs;
-    if (Math.abs(correctionMs) < BODY_EVENT_TOLERANCE_MS) {
-      break;
-    }
+): ((hours: number) => Vector3) => {
+  const last = BODY_EVENT_EPHEMERIS_NODES - 1;
+  const nodes: { hours: number; weight: number; direction: Vector3 }[] = [];
+  let weight = 1;
+  for (let i = 0; i <= last; i++) {
+    const hours = (BODY_EVENT_SEARCH_HOURS * i) / last;
+    const eq = bodyEquatorialOfDate(bodyId, startMs + hours * MS_PER_HOUR, latitudeDeg, longitudeDeg);
+    nodes.push({ hours, weight, direction: raDecToVector3(eq.raHours, eq.decDeg) });
+    // Alternating binomial coefficients.
+    weight *= -(last - i) / (i + 1);
   }
-  return estimate;
+  return (hours) => {
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    let total = 0;
+    for (const node of nodes) {
+      const offset = hours - node.hours;
+      if (offset === 0) {
+        return node.direction;
+      }
+      const w = node.weight / offset;
+      x += w * node.direction.x;
+      y += w * node.direction.y;
+      z += w * node.direction.z;
+      total += w;
+    }
+    return new Vector3(x / total, y / total, z / total).normalized();
+  };
 };
 
 /**
- * Recompute ephemeris at each estimated event time and correct the local hour
- * angle. The signed correction keeps the iteration on the same event, including
- * when a target LST wraps through 0h. The existing geometric 0° horizon is used.
+ * Search the body's altitude and hour angle forward in time. Deciding from the
+ * current declination instead would miss events at high latitudes, where the
+ * Moon's changing declination can carry it across the limit of visibility within
+ * a day. The horizon is the geometric 0° one, without refraction.
  */
 const computeBodyEvents = (
   bodyId: PlanetBodyId,
@@ -73,50 +85,74 @@ const computeBodyEvents = (
   latitudeDeg: number,
   longitudeDeg: number,
 ): BodyEvents => {
-  const now = bodyEquatorialOfDate(bodyId, civilTimeMs, latitudeDeg, longitudeDeg);
-  const initial = riseSetInfo(now.raHours, now.decDeg, latitudeDeg);
-  const currentLst = localSiderealTimeHours(civilTimeMs, longitudeDeg);
+  const directionAt = interpolatedDirection(bodyId, civilTimeMs, latitudeDeg, longitudeDeg);
+  const sinLatitude = Math.sin(latitudeDeg * DEGREES_TO_RADIANS);
+  const cosLatitude = Math.cos(latitudeDeg * DEGREES_TO_RADIANS);
 
-  const solve = (kind: EventKind, initialLst: number | null): BodyEvent | null => {
-    if (initialLst === null) {
-      return null;
-    }
-    const first = civilTimeMs + solarHoursUntilLst(currentLst, initialLst, SIDEREAL_HOURS_PER_SOLAR_HOUR) * MS_PER_HOUR;
-    let estimate = refineEventTime(bodyId, kind, first, latitudeDeg, longitudeDeg);
-    if (estimate === null) {
-      return null;
-    }
-    // A rapid lunar shift can pull a near-now first estimate into the past.
-    // Advance to the next diurnal occurrence and refine it in that case.
-    if (estimate < civilTimeMs) {
-      estimate = refineEventTime(
-        bodyId,
-        kind,
-        estimate + (HOURS_PER_DAY / SIDEREAL_HOURS_PER_SOLAR_HOUR) * MS_PER_HOUR,
-        latitudeDeg,
-        longitudeDeg,
-      );
-      if (estimate === null) {
-        return null;
+  /** Sine of altitude, and the components toward the upper meridian and the west. */
+  const sample = (timeMs: number): { up: number; meridian: number; west: number } => {
+    const d = directionAt((timeMs - civilTimeMs) / MS_PER_HOUR);
+    const lst = localSiderealTimeHours(timeMs, longitudeDeg) * HOURS_TO_RADIANS;
+    const meridian = d.x * Math.cos(lst) + d.y * Math.sin(lst);
+    const west = d.x * Math.sin(lst) - d.y * Math.cos(lst);
+    return { up: sinLatitude * d.z + cosLatitude * meridian, meridian, west };
+  };
+
+  /** Bisects to the time `value` turns non-negative, given it is negative at `low` and not at `high`. */
+  const crossing = (low: number, high: number, value: (timeMs: number) => number): BodyEvent => {
+    let before = low;
+    let after = high;
+    while (after - before > CROSSING_TOLERANCE_MS) {
+      const middle = (before + after) / 2;
+      if (value(middle) < 0) {
+        before = middle;
+      } else {
+        after = middle;
       }
     }
-    const eq = bodyEquatorialOfDate(bodyId, estimate, latitudeDeg, longitudeDeg);
-    const horizontal = equatorialToHorizontal(
+    const eq = bodyEquatorialOfDate(bodyId, after, latitudeDeg, longitudeDeg);
+    const horizon = equatorialToHorizonVector(
       eq.raHours,
       eq.decDeg,
       latitudeDeg,
-      localSiderealTimeHours(estimate, longitudeDeg),
+      localSiderealTimeHours(after, longitudeDeg),
     );
-    return { timeMs: estimate, azimuthDeg: horizontal.azDeg, altitudeDeg: horizontal.altDeg };
+    const azimuthDeg = Math.atan2(horizon.y, horizon.x) / DEGREES_TO_RADIANS;
+    return {
+      timeMs: after,
+      azimuthDeg: azimuthDeg < 0 ? azimuthDeg + 360 : azimuthDeg,
+      altitudeDeg: Math.atan2(horizon.z, Math.hypot(horizon.x, horizon.y)) / DEGREES_TO_RADIANS,
+    };
   };
 
-  const result: BodyEvents = {
-    band: initial.band,
-    rise: initial.band === "risesAndSets" ? solve("rise", initial.riseLstHours) : null,
-    set: initial.band === "risesAndSets" ? solve("set", initial.setLstHours) : null,
-    transit: initial.band === "neverRises" ? null : solve("transit", initial.transitLstHours),
-  };
-  return result;
+  let rise: BodyEvent | null = null;
+  let set: BodyEvent | null = null;
+  let transit: BodyEvent | null = null;
+  const initial = sample(civilTimeMs);
+  let before = initial;
+  const steps = Math.ceil((BODY_EVENT_SEARCH_HOURS * MS_PER_HOUR) / (BODY_EVENT_SCAN_STEP_MINUTES * MS_PER_MINUTE));
+  for (let i = 1; i <= steps && !(rise && set && transit); i++) {
+    const high = civilTimeMs + i * BODY_EVENT_SCAN_STEP_MINUTES * MS_PER_MINUTE;
+    const low = high - BODY_EVENT_SCAN_STEP_MINUTES * MS_PER_MINUTE;
+    const after = sample(high);
+    if (!rise && before.up < 0 && after.up >= 0) {
+      rise = crossing(low, high, (timeMs) => sample(timeMs).up);
+    }
+    if (!set && before.up >= 0 && after.up < 0) {
+      set = crossing(low, high, (timeMs) => -sample(timeMs).up);
+    }
+    if (!transit && before.west < 0 && after.west >= 0 && after.meridian > 0) {
+      transit = crossing(low, high, (timeMs) => sample(timeMs).west);
+    }
+    before = after;
+  }
+
+  if (rise || set) {
+    return { band: "risesAndSets", rise, set, transit };
+  }
+  return initial.up >= 0
+    ? { band: "circumpolar", rise, set, transit }
+    : { band: "neverRises", rise, set, transit: null };
 };
 
 /**

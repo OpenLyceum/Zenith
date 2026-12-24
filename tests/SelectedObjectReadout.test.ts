@@ -33,6 +33,15 @@ const texts = (node: Node): string[] => {
   return [...own, ...node.children.flatMap(texts)];
 };
 
+/** Accessible paragraphs of the visible nodes under a node, in order. */
+const paragraphs = (node: Node): string[] => {
+  if (!node.visible) {
+    return [];
+  }
+  const own = node.accessibleParagraph === null ? [] : [node.accessibleParagraph.replace(/[‪‫‬]/g, "")];
+  return [...own, ...node.children.flatMap(paragraphs)];
+};
+
 describe("SelectedObjectReadout", () => {
   it("shows the selected star's name in the current language", () => {
     const model = new ZenithModel(new ZenithPreferencesModel());
@@ -51,6 +60,31 @@ describe("SelectedObjectReadout", () => {
     model.selectedObjectProperty.value = { kind: "planet", id: "jupiter" };
     localeProperty.value = "es";
     expect(texts(readout)).toContain("Júpiter");
+
+    readout.dispose();
+    model.dispose();
+  });
+
+  it("gives screen readers the coordinates and event times, and moving bodies a next-day note", () => {
+    const model = new ZenithModel(new ZenithPreferencesModel());
+    model.timer.isPlayingProperty.value = false;
+    const readout = new SelectedObjectReadout(model);
+    expect(paragraphs(readout)).toEqual([expect.stringContaining("Click a star")]);
+
+    model.selectedObjectProperty.value = { kind: "star", id: "sirius", raHours: 6.7525, decDeg: -16.716, mag: -1.46 };
+    const starText = paragraphs(readout).join(" ");
+    expect(starText).toContain("Sirius, magnitude -1.46, right ascension");
+    expect(starText).toContain("Constellation: Canis Major");
+    expect(starText).toMatch(/Rises in .* local solar time, azimuth/);
+    expect(starText).toMatch(/Sets in .* local solar time, azimuth/);
+    expect(starText).toMatch(/Transits in .* local solar time, altitude/);
+
+    // The Sun at the June solstice: up all day at the north pole, down all day at the south pole.
+    model.selectedObjectProperty.value = { kind: "planet", id: "sun" };
+    model.latitudeProperty.value = 90;
+    expect(paragraphs(readout)).toContain("Stays above the horizon for the next day");
+    model.latitudeProperty.value = -90;
+    expect(paragraphs(readout)).toContain("Stays below the horizon for the next day");
 
     readout.dispose();
     model.dispose();

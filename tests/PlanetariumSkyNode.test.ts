@@ -12,6 +12,7 @@ import { ZenithPreferencesModel } from "../src/preferences/ZenithPreferencesMode
 import { SELECTION_HIT_RADIUS_PX } from "../src/ZenithConstants.js";
 import type { SelectedSkyObject } from "../src/zenith-screen/model/SelectedSkyObject.js";
 import { ZenithModel } from "../src/zenith-screen/model/ZenithModel.js";
+import type { PlanetariumPlanetsNode } from "../src/zenith-screen/view/PlanetariumPlanetsNode.js";
 import { PlanetariumSkyNode } from "../src/zenith-screen/view/PlanetariumSkyNode.js";
 import { SkyProjection } from "../src/zenith-screen/view/SkyProjection.js";
 
@@ -94,6 +95,29 @@ describe("PlanetariumSkyNode", () => {
     // Default civil time is local noon at Boulder — with atmosphere on, stars wash out.
     skyNode.updateDirty();
     expect(skyNode.listSelectableObjectsInView()).toEqual([]);
+  });
+
+  it("fades planets, but not the Sun and Moon, out of the selectable set in daylight", () => {
+    model.showHorizonProperty.value = false;
+    model.fieldOfViewDegProperty.value = 180;
+    model.lookToward(180, 60);
+    model.magnitudeLimitProperty.value = 1;
+    skyNode.updateDirty();
+    const planetIds = (): string[] =>
+      skyNode
+        .listSelectableObjectsInView()
+        .filter((o) => o.kind === "planet")
+        .map((o) => o.id);
+    expect(planetIds()).toContain("sun");
+    expect(planetIds()).toContain("venus");
+
+    model.showAtmosphereProperty.value = true;
+    skyNode.updateDirty();
+    expect(planetIds()).toEqual(["sun"]);
+
+    const planetsNode = (skyNode as unknown as { planetsNode: PlanetariumPlanetsNode }).planetsNode;
+    expect(planetsNode.bodyVisibility("moon", -10)).toBe(1);
+    expect(planetsNode.bodyVisibility("venus", -4)).toBe(0);
   });
 
   it("findNearestObject returns a named star near its projected position", () => {

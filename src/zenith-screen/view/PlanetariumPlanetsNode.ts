@@ -8,7 +8,10 @@
  * Sun and Moon discs follow apparent angular diameter vs FOV above their
  * minimum visible pixel radii.
  * Planets use exaggerated magnitude-based radii unless true-scale is on.
- * The Moon disc includes an unlit terminator overlay from Illumination / MoonPhase.
+ * The Moon disc includes an unlit terminator overlay, turned so its lit limb
+ * points along the sky toward the Sun. With the atmosphere on, planets fade in
+ * daylight and twilight by brightness; the Sun and Moon never fade. The magnitude
+ * limit applies to stars only.
  */
 
 import { clamp } from "scenerystack/dot";
@@ -22,7 +25,8 @@ import {
   apparentAngularDiameterDeg,
   type PlanetBodyId,
 } from "../../common/sky/PlanetEphemeris.js";
-import { equatorialToHorizontal } from "../../common/sky/SkyCoordinates.js";
+import { altAzToVector3, equatorialToHorizontal, equatorialToHorizonVector } from "../../common/sky/SkyCoordinates.js";
+import { effectivePlanetVisibility } from "../../common/sky/SkyTwilight.js";
 import ZenithColors from "../../ZenithColors.js";
 import { STAR_MAG_BRIGHT } from "../../ZenithConstants.js";
 import { SOLAR_SYSTEM_BODIES, type SolarSystemBodyVisual } from "../model/SolarSystemBodies.js";
@@ -50,6 +54,9 @@ const PHASE_BODY_IDS: ReadonlySet<PlanetBodyId> = new Set(["moon", "mercury", "v
  * Sun and Moon are already large and are never exaggerated.
  */
 const PLANET_TRUE_SCALE_EXAGGERATION = 8;
+
+/** Bodies fainter than this opacity are not drawn. */
+const BODY_RENDER_MIN_VISIBILITY = 0.02;
 
 /** Cap on an exaggerated planet disc radius (px) so a near Jupiter stays sane. */
 const PLANET_MAX_TRUE_SCALE_RADIUS_PX = 48;
@@ -145,6 +152,34 @@ export class PlanetariumPlanetsNode extends Node {
     return visual.maxDiscRadiusPx + (visual.minDiscRadiusPx - visual.maxDiscRadiusPx) * t;
   }
 
+  /**
+   * Opacity of a body in the current sky: 1 for the Sun and Moon, and a daylight
+   * fade by brightness for planets when the atmosphere is shown.
+   */
+  public bodyVisibility(bodyId: PlanetBodyId, mag: number): number {
+    return bodyId === "sun" || bodyId === "moon"
+      ? 1
+      : effectivePlanetVisibility(
+          this.model.solarAltitudeDegProperty.value,
+          mag,
+          this.model.showAtmosphereProperty.value,
+        );
+  }
+
+  /** Shades the unlit part of a disc, turned so the lit limb faces the Sun on screen. */
+  private static updatePhaseShadow(
+    shadow: Path,
+    radius: number,
+    phaseFraction: number,
+    sunScreenAngle: () => number | null,
+  ): void {
+    shadow.visible = phaseFraction < 1 - 1e-4;
+    if (shadow.visible) {
+      shadow.shape = discUnlitShape(radius, phaseFraction);
+      shadow.rotation = sunScreenAngle() ?? 0;
+    }
+  }
+
   /** Recompute disc positions from the current model / ephemeris state. */
   public redraw(projection: SkyProjection): void {
     const showPlanets = this.model.showPlanetsProperty.value;
@@ -159,9 +194,11 @@ export class PlanetariumPlanetsNode extends Node {
     const lst = this.model.localSiderealTimeHoursProperty.value;
 
     const snapshot = this.model.skySnapshotProperty.value;
-    const phase = snapshot.moonPhase;
 
     const trueScale = this.model.trueScaleBodiesProperty.value;
+
+    const sun = snapshot.byId.get("sun");
+    const sunVector = sun ? equatorialToHorizonVector(sun.raHours, sun.decDeg, lat, lst) : null;
 
     for (const { visual, discRoot, disc, phaseShadow, label } of this.bodyNodes) {
       const state = snapshot.byId.get(visual.id);
@@ -172,8 +209,10 @@ export class PlanetariumPlanetsNode extends Node {
       }
 
       const { altDeg, azDeg } = equatorialToHorizontal(state.raHours, state.decDeg, lat, lst);
+      const bodyVector = altAzToVector3(altDeg, azDeg);
 
-      if (hideBelowHorizon && altDeg < 0) {
+      const visibility = this.bodyVisibility(visual.id, state.mag);
+      if ((hideBelowHorizon && altDeg < 0) || visibility < BODY_RENDER_MIN_VISIBILITY) {
         discRoot.visible = false;
         label.visible = false;
         continue;
@@ -192,20 +231,20 @@ export class PlanetariumPlanetsNode extends Node {
       disc.centerY = 0;
       discRoot.translation = point;
       discRoot.visible = true;
+      discRoot.opacity = visibility;
+      label.opacity = visibility;
 
       if (phaseShadow) {
-        if (visual.id === "moon") {
-          // The Moon's phase shows even when its disc is enlarged to the visibility floor.
-          phaseShadow.shape = discUnlitShape(radius, phase.phaseFraction, phase.waxing);
-          phaseShadow.visible = phase.phaseFraction < 1 - 1e-4;
-        } else {
-          // Planet phases only read on the exaggerated true-scale discs.
-          const showPhase = trueScale && state.phaseFraction < 1 - 1e-4;
-          if (showPhase) {
-            phaseShadow.shape = discUnlitShape(radius, state.phaseFraction, state.litOnRight);
-          }
-          phaseShadow.visible = showPhase;
-        }
+        // The Moon's phase shows even when its disc is enlarged to the visibility
+        // floor; planet phases only read on the exaggerated true-scale discs.
+        const isMoon = visual.id === "moon";
+        const phaseFraction = isMoon ? snapshot.moonPhase.phaseFraction : state.phaseFraction;
+        PlanetariumPlanetsNode.updatePhaseShadow(
+          phaseShadow,
+          radius,
+          isMoon || trueScale ? phaseFraction : 1,
+          () => sunVector && projection.screenAngleToward(bodyVector, sunVector),
+        );
       }
 
       if (showLabels && visual.preferLabel) {

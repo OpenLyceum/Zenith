@@ -13,7 +13,8 @@ import { Shape } from "scenerystack/kite";
 import { HBox, type Node, Path, Text, VBox } from "scenerystack/scenery";
 import { PhetFont, PlayPauseButton } from "scenerystack/scenery-phet";
 import { AccordionBox, ButtonNode, ComboBox, RectangularPushButton } from "scenerystack/sun";
-import { formatLocalSolarTime } from "../../common/sky/civilDateTime.js";
+import { formatHours } from "../../common/format.js";
+import { formatCivilTimeUtc, formatLocalSolarTime } from "../../common/sky/civilDateTime.js";
 import {
   FLAT_RECTANGULAR_BUTTON_OPTIONS,
   LIGHT_SURFACE_TEXT_FILL,
@@ -34,10 +35,6 @@ import {
 import { EpochPreset } from "../model/EpochPreset.js";
 import type { ZenithModel } from "../model/ZenithModel.js";
 import { CivilDateTimeControl } from "./CivilDateTimeControl.js";
-
-/** Formats civil time for the readout (UTC, minute precision). */
-const formatCivilTimeUtc = (civilTimeMs: number): string =>
-  new Date(civilTimeMs).toISOString().replace("T", " ").slice(0, 16);
 
 /** Double-triangle glyph: points right for fast-forward, left (dir = -1) for rewind. */
 const doubleTriangleShape = (dir: 1 | -1): Shape => {
@@ -203,11 +200,10 @@ export class TimeControlPanel extends AccordionBox {
     });
     const localSolarTimeReadout = readoutText(localSolarTimePatternProperty);
 
-    const lstPatternProperty = new PatternStringProperty(
-      controls.localSiderealTimeStringProperty,
-      { hours: model.localSiderealTimeHoursProperty },
-      { decimalPlaces: { hours: 2 } },
-    );
+    const lstHoursProperty = new DerivedProperty([model.localSiderealTimeHoursProperty], (hours) => formatHours(hours));
+    const lstPatternProperty = new PatternStringProperty(controls.localSiderealTimeStringProperty, {
+      hours: lstHoursProperty,
+    });
     const lstReadout = readoutText(lstPatternProperty);
 
     const epochRow = new HBox({
@@ -271,6 +267,7 @@ export class TimeControlPanel extends AccordionBox {
       rateStringProperty.dispose();
       civilTimeUtcProperty.dispose();
       localSolarTimeProperty.dispose();
+      lstHoursProperty.dispose();
     };
   }
 

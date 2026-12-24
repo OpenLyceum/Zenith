@@ -27,6 +27,10 @@ import { PROJECTION_CULL_DEG } from "../../ZenithConstants.js";
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 const COS_CULL = Math.cos(PROJECTION_CULL_DEG * DEG_TO_RAD);
+/** Step (radians) along a great circle used to measure its on-screen direction. */
+const DIRECTION_STEP_RAD = 1e-4;
+/** Below this tangent length (sine of the separation) a direction is undefined. */
+const MIN_DIRECTION_TANGENT = 1e-9;
 
 export type SkyProjectionParams = {
   bounds: Bounds2;
@@ -117,6 +121,23 @@ export class SkyProjection {
     }
     const k = (2 * this.focalPx) / (1 + z);
     return new Vector2(this.centerX + k * p.dot(this.right), this.centerY - k * p.dot(this.up));
+  }
+
+  /**
+   * On-screen angle (radians, clockwise from +x because y points down) of the
+   * great circle leaving `from` toward `toward`, both horizon-frame unit
+   * vectors. Null when it is undefined: `from` is culled, or the two directions
+   * coincide or are opposite. The projection is conformal, so projecting a short
+   * step along the great circle gives the true direction.
+   */
+  public screenAngleToward(from: Vector3, toward: Vector3): number | null {
+    const tangent = toward.minus(from.timesScalar(toward.dot(from)));
+    if (tangent.magnitude < MIN_DIRECTION_TANGENT) {
+      return null;
+    }
+    const start = this.projectVector(from);
+    const end = this.projectVector(from.plus(tangent.withMagnitude(DIRECTION_STEP_RAD)).normalized());
+    return start && end ? Math.atan2(end.y - start.y, end.x - start.x) : null;
   }
 
   /**

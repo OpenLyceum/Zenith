@@ -101,6 +101,11 @@ export class ZenithKeyboardHelpContent extends TwoColumnKeyboardHelpContent {
         pdomLabelStringProperty: kb.trackObjectDescriptionStringProperty,
         icon: new LetterKeyNode("T"),
       }),
+      KeyboardHelpSectionRow.fromHotkeyData(ZenithHotkeyData.MEASURE_FROM_SELECTION, {
+        labelStringProperty: kb.measureFromSelectionStringProperty,
+        pdomLabelStringProperty: kb.measureFromSelectionDescriptionStringProperty,
+        icon: new LetterKeyNode("D"),
+      }),
     ]);
 
     // ── Time ──────────────────────────────────────────────────────────────────

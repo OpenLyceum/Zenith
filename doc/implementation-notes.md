@@ -42,7 +42,7 @@ src/zenith-screen/view/EarthShoreData.ts    location-panel coastline
 src/zenith-screen/view/skyObjectNames.ts    checked localized name lookups (stars, constellations)
 
 src/common/sky/SkyCoordinates.ts   equatorial ↔ horizontal (+ rise/set/transit)
-src/common/sky/BodyEvents.ts       moving-body rise/set/transit refinement
+src/common/sky/BodyEvents.ts       moving-body rise/set/transit search
 src/common/sky/Precession.ts / PrecessionMatrix.ts   IAU 1976 J2000 → mean-of-date precession
 src/common/sky/EclipticCoordinates.ts  equatorial ↔ ecliptic
 src/common/sky/PlanetEphemeris.ts  astronomy-engine wrapper
@@ -160,12 +160,15 @@ true angular size. When `trueScaleBodiesProperty` is off, planets use
 magnitude-based (brightness) disc radii. When it is on, planets are sized from
 their real angular diameter scaled by a fixed exaggeration factor — so a disc
 visibly grows and shrinks with the body's distance to Earth — and Mercury,
-Venus, and Mars gain an illuminated-phase terminator (`discUnlitShape`). The
-Moon's phase is always drawn regardless of the setting.
+Venus, and Mars gain an illuminated-phase terminator (`discUnlitShape`, turned toward
+the Sun with `SkyProjection.screenAngleToward`). The Moon's phase is always drawn
+regardless of the setting.
 
 Sky color follows solar altitude (day → twilight → night) when atmosphere is on.
-Stars, star labels, and constellation figures fade as the Sun rises. Atmosphere
-off keeps a night sky with stars fully visible.
+Stars, star labels, and constellation figures fade as the Sun rises; planets fade by
+brightness (`effectivePlanetVisibility`), and the Sun and Moon do not. Faded objects are
+not selectable. Atmosphere off keeps a night sky with everything fully visible.
+`magnitudeLimitProperty` applies to stars only.
 
 ---
 
@@ -173,11 +176,11 @@ off keeps a night sky with stars fully visible.
 
 | Module | Role |
 |---|---|
-| `BrightStarCatalog.ts` | ~4103 stars (mag ≤ 5.8), flat RA/Dec/mag arrays (J2000) |
+| `BrightStarCatalog.ts` | 4092 stars (mag ≤ 5.8), flat RA/Dec/mag arrays (J2000); variables listed at peak brightness were removed (see the file header) |
 | `DeepStarCatalog.ts` | ~25,700 stars (mag ≤ 7.5), flat RA/Dec/mag arrays (J2000) |
 | `NamedBrightStars.ts` | Curated classroom stars for labels and selection |
 | `ConstellationLines.ts` | Stick-figure segments for all 88 IAU constellations (Stellarium western culture; HIP-keyed) |
-| `PlanetEphemeris.ts` | `astronomy-engine` wrapper: Sun, Moon, Mercury–Neptune (mean equatorial of date, mag, distance, per-body phase fraction + lit side, angular diameter) |
+| `PlanetEphemeris.ts` | `astronomy-engine` wrapper: Sun, Moon, Mercury–Neptune (mean equatorial of date, mag, distance, per-body phase fraction, angular diameter) |
 | `SolarSystemBodies.ts` | Display metadata (color, exaggerated disc clamps, physical radius) from upstream Stellarium `planets.ini` |
 
 Shared transform: `equatorialToHorizontal` in `src/common/sky/SkyCoordinates.ts`.
@@ -199,14 +202,15 @@ Wired in `attachPlanetariumInteraction` and control-panel listeners:
 
 | Input | Effect |
 |---|---|
-| Drag / arrows | Pan look az/alt |
+| Drag / arrows | Pan look az/alt (drag follows the pointer; arrow step is a fraction of the FOV) |
 | Ctrl-drag / Ctrl+arrows | **Scrub sidereal time**: right = forward, left = back (`advanceSiderealTime`; civil clock follows ~1/1.0027×) |
 | Shift-click | Measure angular distance between two points |
 | Click (small motion) | Select nearest **named** star or planet (38 + 9 bodies) |
 | N / P | Cycle selectable named objects in the FOV |
 | Escape | Clear selection and the angular-measurement tool |
-| T | Toggle tracking of selected object |
-| + / − (or scroll wheel) | Change FOV |
+| T | Toggle tracking of selected object (clearing the selection turns it off) |
+| D / **Measure from selection** button | Angular-distance endpoint on the selected object |
+| + / − (or scroll wheel) | Scale the FOV; the wheel scales by scroll distance |
 | J / K / L | Adjust time rate (slower/reverse · normal `1×` · faster/forward) |
 | Shift + + / Shift + − | Advance / rewind one sidereal day (hold to sweep) |
 | Shift + N/S/E/W/Z | Quick-look North, South, East, West, or Zenith |
@@ -228,13 +232,15 @@ and `KeyboardEvent` instances.
 RA/Dec, alt/az, IAU constellation name, object type, **solar elongation** (planets/Moon), plus
 **rise / set / transit** event times. Times are
 computed by `riseSetInfo` (`SkyCoordinates.ts`) for fixed stars. For moving
-bodies, the initial estimate is refined against ephemerides at each estimated
-event time. Events cross geometric altitude 0° (rise/set) or the meridian
+bodies, `nextBodyEvents` (`BodyEvents.ts`) scans the altitude over the next 26 h, so
+changing declination is handled near the limits of visibility. Events cross geometric altitude 0° (rise/set) or the meridian
 (transit), then are reported
 both as a "time-from-now" duration and a local-solar clock string. Circumpolar
 and never-rises objects get a note instead (transit is still shown for
 circumpolar stars). The readout also hosts the **Track selected object**
-checkbox (enabled only while something is selected).
+checkbox and the **Measure from selection** button (enabled only while something is
+selected). Each visible line has an accessible paragraph, and shortcuts announce their
+results through `attachPlanetariumInteraction` and `accessibleResponses.ts`.
 
 ---
 
@@ -264,10 +270,10 @@ Example classroom link:
 ## Testing
 
 - `npm test` (Vitest with `--expose-gc`): covers `ZenithModel`, `SkyCoordinates`, `BodyEvents`,
-  `Precession`, `EclipticCoordinates`, `PlanetEphemeris`, `BrightStarProjection`, `SkyProjection`,
+  `Precession`, `EclipticCoordinates`, `PlanetEphemeris`, `BrightStarProjection`, `starCatalogs`, `SkyProjection`,
   `SkyTwilight`, `moonPhaseShape`, `civilDateTime`, `zenithQueryParameters`, `objectSearch`,
   `NamedBrightStars`, `bodyName`, `format`, `sky-horizon`, `sky-labels`, `SelectedObjectReadout`,
-  `PlanetariumSkyNode`, `ZenithScreenView`, `keyboardShortcuts`, `resolveObserverLocation`,
+  `PlanetariumSkyNode`, `PlanetariumPlanetsNode`, `attachPlanetariumInteraction`, `ZenithScreenView`, `keyboardShortcuts`, `resolveObserverLocation`,
   `TimeModel` and `memory-leak.test.ts`.
 - `npm run test:coverage` — runs Vitest with `vitest.coverage.config.ts` (v8 coverage excluding
   generated catalogs `EarthShoreData.ts`, `BrightStarCatalog.ts`, `DeepStarCatalog.ts` and

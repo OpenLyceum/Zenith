@@ -2,12 +2,18 @@
  * ZenithScreenSummaryContent.ts
  *
  * Accessible screen summary with a live current-details paragraph over
- * latitude, look direction, LST, and play/pause state.
+ * observer location, date and time, look direction, field of view, playback, and
+ * the selected object.
  */
-import { DerivedProperty, PatternStringProperty } from "scenerystack/axon";
+import { DerivedProperty, DynamicProperty, PatternStringProperty, type TReadOnlyProperty } from "scenerystack/axon";
+import { toFixed } from "scenerystack/dot";
 import { ScreenSummaryContent } from "scenerystack/sim";
+import { formatAzimuth, formatDeg, formatHours } from "../../common/format.js";
+import { formatCivilTimeUtc } from "../../common/sky/civilDateTime.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import type { ZenithModel } from "../model/ZenithModel.js";
+import { describeTimeRate } from "./accessibleResponses.js";
+import { objectNameProperty } from "./skyObjectNames.js";
 
 export class ZenithScreenSummaryContent extends ScreenSummaryContent {
   private readonly disposeProperties: () => void;
@@ -20,16 +26,40 @@ export class ZenithScreenSummaryContent extends ScreenSummaryContent {
       (isPlaying, playing, paused) => (isPlaying ? playing : paused),
     );
 
+    const rateProperty = new DerivedProperty(
+      [model.timeRateProperty, a11y.timeRateForwardStringProperty, a11y.timeRateBackwardStringProperty],
+      describeTimeRate,
+    );
+    const selectedSourceProperty = new DerivedProperty([model.selectedObjectProperty], (selected) =>
+      objectNameProperty(selected, a11y.nothingSelectedStringProperty),
+    );
+    const selectedProperty: TReadOnlyProperty<string> = new DynamicProperty(selectedSourceProperty);
+
     const currentDetails = new PatternStringProperty(
       a11y.currentDetailsStringProperty,
       {
         latitude: model.latitudeProperty,
+        longitude: model.longitudeProperty,
+        time: model.civilTimeMsProperty,
+        lst: model.localSiderealTimeHoursProperty,
         azimuth: model.lookAzimuthDegProperty,
         altitude: model.lookAltitudeDegProperty,
-        lst: model.localSiderealTimeHoursProperty,
+        fov: model.fieldOfViewDegProperty,
         playState: playStateProperty,
+        rate: rateProperty,
+        selected: selectedProperty,
       },
-      { decimalPlaces: { latitude: 0, azimuth: 0, altitude: 0, lst: 1, playState: null } },
+      {
+        maps: {
+          latitude: formatDeg,
+          longitude: formatDeg,
+          time: formatCivilTimeUtc,
+          lst: (hours) => formatHours(hours, 1),
+          azimuth: (deg) => formatAzimuth(deg, 0),
+          altitude: (deg) => toFixed(deg, 0),
+          fov: (deg) => toFixed(deg, 0),
+        },
+      },
     );
 
     super({
@@ -42,6 +72,9 @@ export class ZenithScreenSummaryContent extends ScreenSummaryContent {
     this.disposeProperties = () => {
       currentDetails.dispose();
       playStateProperty.dispose();
+      rateProperty.dispose();
+      selectedProperty.dispose();
+      selectedSourceProperty.dispose();
     };
   }
 

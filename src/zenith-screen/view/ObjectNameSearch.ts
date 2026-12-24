@@ -4,7 +4,8 @@
  * Type-ahead search box for named bright stars and solar-system bodies. Typing
  * filters the 47 named objects (38 stars + 9 bodies) by localized name or id;
  * Up/Down moves the highlight, Enter selects the match and enables tracking,
- * Escape clears. Clicking a row selects it too.
+ * Escape clears. Clicking a row selects it too. The typed text, match count and
+ * highlighted name are announced as they change and kept in an accessible paragraph.
  *
  * Built from SceneryStack primitives (no DOM `<input>` in the bundled stack):
  * a focusable `div` peer carries a `KeyboardListener`, and the field/results are
@@ -24,6 +25,7 @@ import { StringUtils } from "scenerystack/phetcommon";
 import type { OneKeyStroke } from "scenerystack/scenery";
 import { Color, KeyboardListener, Node, Rectangle, Text, VBox } from "scenerystack/scenery";
 import { PhetFont } from "scenerystack/scenery-phet";
+import { Utterance } from "scenerystack/utterance-queue";
 import { bodyNameProperty } from "../../common/bodyName.js";
 import { LIGHT_SURFACE_TEXT_FILL } from "../../common/ZenithButtonOptions.js";
 import { ZenithPanel } from "../../common/ZenithPanel.js";
@@ -63,6 +65,7 @@ type Entry = {
 
 export class ObjectNameSearch extends Node {
   private readonly disposers: (() => void)[] = [];
+  private readonly clearQuery: () => void;
 
   public constructor(model: ZenithModel) {
     const stringManager = StringManager.getInstance();
@@ -132,6 +135,10 @@ export class ObjectNameSearch extends Node {
       this.addAccessibleResponse(
         StringUtils.fillIn(a11y.searchSelectedAndTrackingStringProperty.value, { name: entry.nameProperty.value }),
       );
+      clearQuery();
+    };
+
+    const clearQuery = (): void => {
       queryProperty.value = "";
       highlightIndexProperty.value = 0;
     };
@@ -247,13 +254,63 @@ export class ObjectNameSearch extends Node {
       },
     );
 
+    // ── Accessible search state ───────────────────────────────────────────────
+    const searchStateProperty = DerivedProperty.deriveAny(
+      [
+        queryProperty,
+        matchesProperty,
+        highlightIndexProperty,
+        a11y.searchEmptyStringProperty,
+        a11y.searchResultStringProperty,
+        a11y.searchNoResultStringProperty,
+      ],
+      () => {
+        const query = queryProperty.value;
+        const matches = matchesProperty.value;
+        const highlighted = matches[highlightIndexProperty.value];
+        if (query.length === 0) {
+          return a11y.searchEmptyStringProperty.value;
+        }
+        if (!highlighted) {
+          return StringUtils.fillIn(a11y.searchNoResultStringProperty.value, { query });
+        }
+        return StringUtils.fillIn(a11y.searchResultStringProperty.value, {
+          query,
+          count: matches.length,
+          name: highlighted.nameProperty.value,
+        });
+      },
+    );
+    // Reused so fast typing announces only the latest state.
+    const searchUtterance = new Utterance();
+    const announce = (response: string): void => {
+      searchUtterance.alert = response;
+      this.addAccessibleResponse(searchUtterance);
+    };
+    const announceHighlight = (): void => {
+      const matches = matchesProperty.value;
+      const highlighted = matches[highlightIndexProperty.value];
+      if (highlighted) {
+        announce(
+          StringUtils.fillIn(a11y.searchHighlightStringProperty.value, {
+            name: highlighted.nameProperty.value,
+            index: highlightIndexProperty.value + 1,
+            count: matches.length,
+          }),
+        );
+      }
+    };
+
     super({
       tagName: "div",
       focusable: true,
       accessibleName: controls.searchAccessibleNameStringProperty,
       accessibleHelpText: controls.searchAccessibleHelpStringProperty,
+      accessibleParagraph: searchStateProperty,
       children: [panel],
     });
+
+    this.clearQuery = clearQuery;
 
     // A pointer press on the field focuses the box so mouse users can type; that
     // focus also reveals the browsable result list (rows show while focused).
@@ -267,9 +324,10 @@ export class ObjectNameSearch extends Node {
           if (keysPressed === "backspace") {
             queryProperty.value = queryProperty.value.slice(0, -1);
             highlightIndexProperty.value = 0;
+            announce(searchStateProperty.value);
           } else if (keysPressed === "escape") {
-            queryProperty.value = "";
-            highlightIndexProperty.value = 0;
+            clearQuery();
+            announce(searchStateProperty.value);
           } else if (keysPressed === "enter") {
             const entry = matches[highlightIndexProperty.value];
             if (entry) {
@@ -278,16 +336,19 @@ export class ObjectNameSearch extends Node {
           } else if (keysPressed === "arrowUp") {
             if (matches.length > 0) {
               highlightIndexProperty.value = (highlightIndexProperty.value - 1 + matches.length) % matches.length;
+              announceHighlight();
             }
           } else if (keysPressed === "arrowDown") {
             if (matches.length > 0) {
               highlightIndexProperty.value = (highlightIndexProperty.value + 1) % matches.length;
+              announceHighlight();
             }
           } else {
             const letter = keysPressed.split("+").pop();
             if (letter && letter.length === 1) {
               queryProperty.value += letter;
               highlightIndexProperty.value = 0;
+              announce(searchStateProperty.value);
             }
           }
         },
@@ -316,6 +377,8 @@ export class ObjectNameSearch extends Node {
       statusMultilink.dispose();
     });
     this.disposers.push(() => {
+      searchUtterance.dispose();
+      searchStateProperty.dispose();
       fieldTextProperty.dispose();
       fieldStrokeProperty.dispose();
       matchesProperty.dispose();
@@ -324,6 +387,11 @@ export class ObjectNameSearch extends Node {
       highlightIndexProperty.dispose();
       localeTickProperty.dispose();
     });
+  }
+
+  /** Clears the typed text and its results (Reset All). */
+  public reset(): void {
+    this.clearQuery();
   }
 
   public override dispose(): void {

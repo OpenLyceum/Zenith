@@ -11,7 +11,7 @@ SceneryStack **first-person planetarium** for the night sky. Observer location, 
 | Area | Location |
 |---|---|
 | Screen | `src/zenith-screen/ZenithScreen.ts` |
-| Model | `zenith-screen/model/ZenithModel.ts`, `BrightStarCatalog.ts` (~4103 stars, mag ≤ 5.8), `DeepStarCatalog.ts`, `NamedBrightStars.ts`, `ConstellationLines.ts`, `SolarSystemBodies.ts`, `objectSearch.ts` |
+| Model | `zenith-screen/model/ZenithModel.ts`, `BrightStarCatalog.ts` (4092 stars, mag ≤ 5.8), `DeepStarCatalog.ts`, `NamedBrightStars.ts`, `ConstellationLines.ts`, `SolarSystemBodies.ts`, `objectSearch.ts` |
 | Sky math | `src/common/sky/SkyCoordinates.ts` (hand-rolled equatorial↔horizontal), `EclipticCoordinates.ts`, `PlanetEphemeris.ts` (sole `astronomy-engine` import boundary), `SkyTwilight.ts`, `civilDateTime.ts` |
 | Views | `zenith-screen/view/ZenithScreenView.ts`, `PlanetariumSkyNode.ts`, `PlanetariumPlanetsNode.ts`, `SkyProjection.ts`, `attachPlanetariumInteraction.ts`, `ObserverLocationNode.ts`, `TimeControlPanel.ts` |
 | Colors / constants | `src/ZenithColors.ts`, `src/ZenithConstants.ts` |
@@ -72,6 +72,9 @@ Follows the shared [OpenLyceum accessibility convention](https://github.com/Open
 | `ZenithModel.test.ts` | Defaults, reset, sidereal vs civil advance, tracking |
 | `SkyCoordinates.test.ts`, `EclipticCoordinates.test.ts`, `SkyProjection.test.ts` | Coordinate transforms and projection |
 | `PlanetEphemeris.test.ts`, `BrightStarProjection.test.ts` | Ephemerides and star placement |
+| `attachPlanetariumInteraction.test.ts` | Pointer drag, wheel, and announced shortcut results |
+| `PlanetariumPlanetsNode.test.ts` | Moon's lit limb faces the Sun in both hemispheres |
+| `starCatalogs.test.ts` | Bright catalog against the Hipparcos catalog |
 | `SkyTwilight.test.ts`, `moonPhaseShape.test.ts` | Sky color and Moon phase glyph |
 | `civilDateTime.test.ts`, `zenithQueryParameters.test.ts` | Time formatting and deep-link parsing |
 | `objectSearch.test.ts`, `NamedBrightStars.test.ts`, `keyboardShortcuts.test.ts` | Search ranking, named stars, hotkeys |
@@ -82,6 +85,6 @@ Follows the shared [OpenLyceum accessibility convention](https://github.com/Open
 
 **Public deep-link query parameters** (`src/preferences/zenithQueryParameters.ts`): `lat`, `lon`, `date` (ISO-8601 UTC), `fov`, `magLimit`, `showStarLabels`, `showConstellations`, `showPlanetLabels`, `deepStarCatalog`. Example: `?lat=-33.9&lon=151.2&date=2024-12-21T10:00:00Z&fov=90&magLimit=4`.
 
-**Star catalogs:** bundled bright catalog = **4103** NAAP-recovered stars (mag ≤ 5.8); optional deep catalog replaces it at render time (Preferences + `?deepStarCatalog=true`).
+**Star catalogs:** bundled bright catalog = **4092** NAAP-recovered stars (mag ≤ 5.8; its generator is not in the repo, corrections are recorded in the file header and checked by `starCatalogs.test.ts`); optional deep catalog replaces it at render time (Preferences + `?deepStarCatalog=true`).
 
 - After `npm run build`, the sim is installable offline via Workbox (`dist/manifest.webmanifest`).

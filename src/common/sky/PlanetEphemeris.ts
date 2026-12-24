@@ -70,13 +70,6 @@ export type PlanetEquatorialState = {
   distAu: number;
   /** Illuminated fraction of the disc, [0, 1]. 1 for the Sun (always "full"). */
   phaseFraction: number;
-  /**
-   * Screen side of the lit limb: true renders the illuminated crescent/gibbous
-   * on the right (+x). Approximated from solar elongation direction — a body
-   * east of the Sun (evening sky) shows its lit limb on the right, matching the
-   * waxing-Moon teaching convention. Not a true parallactic bright-limb angle.
-   */
-  litOnRight: boolean;
 };
 
 /**
@@ -152,16 +145,12 @@ export const planetEquatorialState = (
     phaseFraction = illum.phase_fraction;
   }
 
-  // Lit limb faces the Sun; approximate its screen side from elongation.
-  const litOnRight = bodyId === "sun" ? true : Elongation(body, time).visibility === "evening";
-
   return {
     raHours: ofDate.raHours,
     decDeg: ofDate.decDeg,
     mag,
     distAu: eq.dist,
     phaseFraction,
-    litOnRight,
   };
 };
 

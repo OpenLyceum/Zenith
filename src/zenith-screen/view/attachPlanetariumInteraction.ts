@@ -9,7 +9,8 @@
  *   - Ctrl/Meta-drag / Ctrl+arrows  → run time forward (right) or back (left);
  *                                     steps sidereal time, civil time follows
  *   - click (small motion)          → select nearest named star / planet
- *   - Shift-click                   → angular-distance measure points
+ *   - Shift-click                   → angular-distance measure points (D is the
+ *                                     keyboard equivalent)
  *   - Escape                        → clear selection / measurement
  *   - wheel                         → change field of view
  *
@@ -17,6 +18,7 @@
  * focus, Stellarium-style):
  *   - N / P                         → cycle selectable objects in view
  *   - T                             → track selected object (camera follows)
+ *   - D                             → angular-distance point on the selected object
  *   - + / −                         → zoom field of view
  *   - Shift+N/S/E/W/Z               → quick-look North/South/East/West/Zenith
  *   - J / K / L                     → slower / normal / faster time rate
@@ -26,7 +28,7 @@
  */
 
 import type { TReadOnlyProperty } from "scenerystack/axon";
-import { Vector2 } from "scenerystack/dot";
+import { toFixed, toRadians, Vector2 } from "scenerystack/dot";
 import { StringUtils } from "scenerystack/phetcommon";
 import {
   DragListener,
@@ -37,26 +39,31 @@ import {
   type TInputListener,
 } from "scenerystack/scenery";
 import { AccessibleDraggableOptions } from "scenerystack/scenery-phet";
+import { Utterance } from "scenerystack/utterance-queue";
 import { bodyNameProperty } from "../../common/bodyName.js";
-import { formatDeg, formatHours, formatMag } from "../../common/format.js";
+import { formatAzimuth, formatDeg, formatHours, formatMag } from "../../common/format.js";
+import { formatCivilTimeUtc } from "../../common/sky/civilDateTime.js";
 import { equatorialToHorizontal } from "../../common/sky/SkyCoordinates.js";
 import ZenithHotkeyData from "../../common/ZenithHotkeyData.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import {
-  FOV_KEYBOARD_STEP_DEG,
+  FOV_ZOOM_STEP_FACTOR,
   HOURS_PER_SIDEREAL_DAY,
   LOOK_EAST_AZIMUTH_DEG,
   LOOK_NORTH_AZIMUTH_DEG,
-  LOOK_PAN_DEG_PER_PIXEL,
-  LOOK_PAN_KEYBOARD_STEP_DEG,
+  LOOK_PAN_KEYBOARD_STEP_FOV_FRACTION,
+  LOOK_PAN_MIN_COS_ALTITUDE,
   LOOK_SOUTH_AZIMUTH_DEG,
   LOOK_WEST_AZIMUTH_DEG,
   LOOK_ZENITH_ALTITUDE_DEG,
   TIME_DRAG_HOURS_PER_PIXEL,
   TIME_KEYBOARD_STEP_HOURS,
+  WHEEL_LINE_PX,
+  WHEEL_NOTCH_PX,
 } from "../../ZenithConstants.js";
 import type { SelectedSkyObject } from "../model/SelectedSkyObject.js";
 import type { ZenithModel } from "../model/ZenithModel.js";
+import { announceMeasurement, describeTimeRate, measureFromSelection } from "./accessibleResponses.js";
 import type { PlanetariumSkyNode } from "./PlanetariumSkyNode.js";
 import { wrapLookAzimuth } from "./SkyProjection.js";
 import { starNameProperty } from "./skyObjectNames.js";
@@ -64,8 +71,23 @@ import { starNameProperty } from "./skyObjectNames.js";
 /** Max pointer travel (view px) still treated as a click rather than a pan. */
 const CLICK_MOVE_THRESHOLD_PX = 6;
 
-/** FOV change per discrete wheel notch (degrees). */
-const FOV_WHEEL_STEP_DEG = 5;
+/** Largest zoom from a single wheel event, in notches (a page-mode wheel can report a huge delta). */
+const MAX_WHEEL_NOTCHES_PER_EVENT = 3;
+
+/**
+ * Vertical wheel travel in mouse-wheel notches (positive = scroll down), from
+ * the event's distance and its unit, so many tiny trackpad events add up to the
+ * same zoom as one notch covering the same distance.
+ */
+const wheelNotches = (event: WheelEvent): number => {
+  let notches = event.deltaY / WHEEL_NOTCH_PX;
+  if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
+    notches = (event.deltaY * WHEEL_LINE_PX) / WHEEL_NOTCH_PX;
+  } else if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
+    notches = event.deltaY * MAX_WHEEL_NOTCHES_PER_EVENT;
+  }
+  return Math.max(-MAX_WHEEL_NOTCHES_PER_EVENT, Math.min(MAX_WHEEL_NOTCHES_PER_EVENT, notches));
+};
 
 export type AttachPlanetariumInteractionOptions = {
   model: ZenithModel;
@@ -108,26 +130,9 @@ const announceSelection = (target: Node, model: ZenithModel, selected: SelectedS
       ra: formatHours(eq.raHours),
       dec: formatDeg(eq.decDeg),
       alt: formatDeg(altDeg),
-      az: formatDeg(azDeg),
+      az: formatAzimuth(azDeg),
     }),
   );
-};
-
-/** Announces the current measure-tool state to assistive tech. */
-const announceMeasurement = (target: Node, model: ZenithModel): void => {
-  const a11y = StringManager.getInstance().getPlanetariumA11yStrings();
-  const start = model.measureStartProperty.value;
-  const end = model.measureEndProperty.value;
-  const separation = model.measureSeparationDegProperty.value;
-  if (start && end && separation !== null) {
-    target.addAccessibleResponse(
-      StringUtils.fillIn(a11y.measureResultStringProperty.value, { deg: formatDeg(separation) }),
-    );
-  } else if (start) {
-    target.addAccessibleResponse(a11y.measureFirstPointStringProperty);
-  } else {
-    target.addAccessibleResponse(a11y.measureClearedStringProperty);
-  }
 };
 
 const sameSelection = (a: SelectedSkyObject | null, b: SelectedSkyObject): boolean => {
@@ -188,6 +193,27 @@ export const attachPlanetariumInteraction = <T extends Node>(
     model.setLookAltitude(model.lookAltitudeDegProperty.value + dAltDeg);
   };
 
+  /**
+   * Pans by a drag in sky-node pixels. The sky follows the pointer at the view
+   * center at every zoom; azimuth is widened by 1/cos(altitude) because its
+   * circles shrink toward the zenith.
+   */
+  const panByPixels = (dx: number, dy: number): void => {
+    const degreesPerPixel = skyNode.degreesPerPixel();
+    const cosAltitude = Math.max(LOOK_PAN_MIN_COS_ALTITUDE, Math.cos(toRadians(model.lookAltitudeDegProperty.value)));
+    panBy((-dx * degreesPerPixel) / cosAltitude, dy * degreesPerPixel);
+  };
+
+  const a11yStrings = StringManager.getInstance().getPlanetariumA11yStrings();
+
+  // One reused Utterance: while a shortcut is held or repeated, each new result
+  // replaces the one still waiting instead of queueing a backlog.
+  const shortcutUtterance = new Utterance();
+  const announceShortcut = (response: string): void => {
+    shortcutUtterance.alert = response;
+    target.addAccessibleResponse(shortcutUtterance);
+  };
+
   const setSelection = (selected: SelectedSkyObject | null): void => {
     model.selectedObjectProperty.value = selected;
     announceSelection(target, model, selected);
@@ -198,17 +224,17 @@ export const attachPlanetariumInteraction = <T extends Node>(
   // RichDragListener would claim the arrows without a HotkeyData entry behind them.
   const dragListener = new DragListener({
     start: (event) => {
-      lastPoint.set(event.pointer.point);
+      lastPoint.set(skyNode.globalToLocalPoint(event.pointer.point));
       startPoint.set(event.pointer.point);
       totalMove = 0;
       measureClick = domModifier(event.domEvent, "shiftKey");
       dragMode = domModifier(event.domEvent, "ctrlKey") || domModifier(event.domEvent, "metaKey") ? "time" : "pan";
     },
     drag: (event) => {
-      const p = event.pointer.point;
+      const p = skyNode.globalToLocalPoint(event.pointer.point);
       const dx = p.x - lastPoint.x;
       const dy = p.y - lastPoint.y;
-      totalMove = p.distance(startPoint);
+      totalMove = event.pointer.point.distance(startPoint);
       if (dragMode === "time") {
         // Drag right (or Ctrl+Right) runs time forward, like a timeline. Facing
         // south — the default view — the sky turns westward (screen right), so
@@ -218,7 +244,7 @@ export const attachPlanetariumInteraction = <T extends Node>(
         // Grab-and-drag the sky: content follows the pointer. Dragging right
         // moves the sky right, revealing lower azimuth at the center;
         // dragging down moves it down, revealing higher altitude.
-        panBy(-dx * LOOK_PAN_DEG_PER_PIXEL, dy * LOOK_PAN_DEG_PER_PIXEL);
+        panByPixels(dx, dy);
       }
       lastPoint.set(p);
     },
@@ -252,14 +278,16 @@ export const attachPlanetariumInteraction = <T extends Node>(
         model.advanceSiderealTime(sign * TIME_KEYBOARD_STEP_HOURS);
         return;
       }
+      // A fixed share of the view, so a target can still be centered when zoomed in.
+      const stepDeg = model.fieldOfViewDegProperty.value * LOOK_PAN_KEYBOARD_STEP_FOV_FRACTION;
       if (keysPressed === "arrowLeft") {
-        panBy(-LOOK_PAN_KEYBOARD_STEP_DEG, 0);
+        panBy(-stepDeg, 0);
       } else if (keysPressed === "arrowRight") {
-        panBy(LOOK_PAN_KEYBOARD_STEP_DEG, 0);
+        panBy(stepDeg, 0);
       } else if (keysPressed === "arrowUp") {
-        panBy(0, LOOK_PAN_KEYBOARD_STEP_DEG);
+        panBy(0, stepDeg);
       } else if (keysPressed === "arrowDown") {
-        panBy(0, -LOOK_PAN_KEYBOARD_STEP_DEG);
+        panBy(0, -stepDeg);
       }
     },
   });
@@ -324,15 +352,30 @@ export const attachPlanetariumInteraction = <T extends Node>(
     }),
   );
 
+  // Angular distance from the selected object — the keyboard path to Shift-click.
+  globalKeyboardListeners.push(
+    KeyboardListener.createGlobal(target, {
+      keyStringProperties: ZenithHotkeyData.MEASURE_FROM_SELECTION.keyStringProperties,
+      fireOnHold: false,
+      fire: () => measureFromSelection(target, model),
+    }),
+  );
+
   // Zoom in / out — hold-repeatable, matching continuous wheel zoom.
   globalKeyboardListeners.push(
     KeyboardListener.createGlobal(target, {
       keyStringProperties: HotkeyData.combineKeyStringProperties([ZenithHotkeyData.ZOOM_IN, ZenithHotkeyData.ZOOM_OUT]),
       fireOnHold: true,
       fire: (_event, keysPressed) => {
-        // Zoom IN narrows the FOV (negative delta); zoom OUT widens it.
-        const sign = ZenithHotkeyData.ZOOM_IN.hasKeyStroke(keysPressed) ? -1 : 1;
-        model.zoomBy(sign * FOV_KEYBOARD_STEP_DEG);
+        // Zoom IN narrows the FOV; zoom OUT widens it.
+        model.zoomBy(
+          ZenithHotkeyData.ZOOM_IN.hasKeyStroke(keysPressed) ? 1 / FOV_ZOOM_STEP_FACTOR : FOV_ZOOM_STEP_FACTOR,
+        );
+        announceShortcut(
+          StringUtils.fillIn(a11yStrings.fieldOfViewAnnouncementStringProperty.value, {
+            fov: formatDeg(model.fieldOfViewDegProperty.value),
+          }),
+        );
       },
     }),
   );
@@ -362,6 +405,12 @@ export const attachPlanetariumInteraction = <T extends Node>(
         } else if (ZenithHotkeyData.LOOK_ZENITH.hasKeyStroke(keysPressed)) {
           model.lookToward(model.lookAzimuthDegProperty.value, LOOK_ZENITH_ALTITUDE_DEG);
         }
+        announceShortcut(
+          StringUtils.fillIn(a11yStrings.lookAnnouncementStringProperty.value, {
+            azimuth: formatAzimuth(model.lookAzimuthDegProperty.value, 0),
+            altitude: toFixed(model.lookAltitudeDegProperty.value, 0),
+          }),
+        );
       },
     }),
   );
@@ -383,6 +432,15 @@ export const attachPlanetariumInteraction = <T extends Node>(
         } else if (ZenithHotkeyData.TIME_NORMAL.hasKeyStroke(keysPressed)) {
           model.resetTimeRate();
         }
+        announceShortcut(
+          StringUtils.fillIn(a11yStrings.timeRateAnnouncementStringProperty.value, {
+            rate: describeTimeRate(
+              model.timeRateProperty.value,
+              a11yStrings.timeRateForwardStringProperty.value,
+              a11yStrings.timeRateBackwardStringProperty.value,
+            ),
+          }),
+        );
       },
     }),
   );
@@ -398,13 +456,21 @@ export const attachPlanetariumInteraction = <T extends Node>(
       fire: (_event, keysPressed) => {
         const sign = ZenithHotkeyData.TIME_DAY_FORWARD.hasKeyStroke(keysPressed) ? 1 : -1;
         model.advanceSiderealTime(sign * HOURS_PER_SIDEREAL_DAY);
+        announceShortcut(
+          StringUtils.fillIn(a11yStrings.dateTimeAnnouncementStringProperty.value, {
+            time: formatCivilTimeUtc(model.civilTimeMsProperty.value),
+          }),
+        );
       },
     }),
   );
 
   // Display-option toggles — single fire, mirroring the panel checkboxes.
-  const toggleBoolean = (property: { value: boolean }): void => {
+  const controls = StringManager.getInstance().getControlStrings();
+  const toggleBoolean = (property: { value: boolean }, optionLabelProperty: TReadOnlyProperty<string>): void => {
     property.value = !property.value;
+    const pattern = property.value ? a11yStrings.optionOnStringProperty : a11yStrings.optionOffStringProperty;
+    announceShortcut(StringUtils.fillIn(pattern.value, { option: optionLabelProperty.value }));
   };
   globalKeyboardListeners.push(
     KeyboardListener.createGlobal(target, {
@@ -419,17 +485,17 @@ export const attachPlanetariumInteraction = <T extends Node>(
       fireOnHold: false,
       fire: (_event, keysPressed) => {
         if (ZenithHotkeyData.TOGGLE_ATMOSPHERE.hasKeyStroke(keysPressed)) {
-          toggleBoolean(model.showAtmosphereProperty);
+          toggleBoolean(model.showAtmosphereProperty, controls.showAtmosphereStringProperty);
         } else if (ZenithHotkeyData.TOGGLE_HORIZON.hasKeyStroke(keysPressed)) {
-          toggleBoolean(model.showHorizonProperty);
+          toggleBoolean(model.showHorizonProperty, controls.showHorizonStringProperty);
         } else if (ZenithHotkeyData.TOGGLE_CARDINALS.hasKeyStroke(keysPressed)) {
-          toggleBoolean(model.showCardinalsProperty);
+          toggleBoolean(model.showCardinalsProperty, controls.showCardinalsStringProperty);
         } else if (ZenithHotkeyData.TOGGLE_GRID.hasKeyStroke(keysPressed)) {
-          toggleBoolean(model.showGridProperty);
+          toggleBoolean(model.showGridProperty, controls.showGridStringProperty);
         } else if (ZenithHotkeyData.TOGGLE_EQUATORIAL_GRID.hasKeyStroke(keysPressed)) {
-          toggleBoolean(model.showEquatorialGridProperty);
+          toggleBoolean(model.showEquatorialGridProperty, controls.showEquatorialGridStringProperty);
         } else if (ZenithHotkeyData.TOGGLE_MERIDIAN.hasKeyStroke(keysPressed)) {
-          toggleBoolean(model.showMeridianProperty);
+          toggleBoolean(model.showMeridianProperty, controls.showMeridianStringProperty);
         }
       },
     }),
@@ -442,7 +508,7 @@ export const attachPlanetariumInteraction = <T extends Node>(
       if (!(domEvent instanceof WheelEvent)) {
         return;
       }
-      model.zoomBy(Math.sign(domEvent.deltaY) * FOV_WHEEL_STEP_DEG);
+      model.zoomBy(FOV_ZOOM_STEP_FACTOR ** wheelNotches(domEvent));
       event.abort();
     },
   };
@@ -466,6 +532,7 @@ export const attachPlanetariumInteraction = <T extends Node>(
     for (const listener of globalKeyboardListeners.splice(0)) {
       listener.dispose();
     }
+    shortcutUtterance.dispose();
   };
 
   return { target, dispose };

@@ -19,7 +19,7 @@ import {
   DEFAULT_LOOK_AZIMUTH_DEG,
   DEFAULT_SHOW_ATMOSPHERE,
   FIELD_OF_VIEW_RANGE,
-  FOV_KEYBOARD_STEP_DEG,
+  FOV_ZOOM_STEP_FACTOR,
   LOOK_ALTITUDE_RANGE,
 } from "../src/ZenithConstants.js";
 import { EPOCH_PRESET_CIVIL_MS, EpochPreset } from "../src/zenith-screen/model/EpochPreset.js";
@@ -104,12 +104,12 @@ describe("ZenithModel", () => {
   });
 
   it("zoomBy narrows and widens the field of view and clamps to the range", () => {
-    model.zoomBy(-FOV_KEYBOARD_STEP_DEG);
-    expect(model.fieldOfViewDegProperty.value).toBe(DEFAULT_FIELD_OF_VIEW_DEG - FOV_KEYBOARD_STEP_DEG);
-    // A large negative delta cannot jump below the FOV floor.
-    model.zoomBy(-1e6);
+    model.zoomBy(1 / FOV_ZOOM_STEP_FACTOR);
+    expect(model.fieldOfViewDegProperty.value).toBeCloseTo(DEFAULT_FIELD_OF_VIEW_DEG / FOV_ZOOM_STEP_FACTOR, 9);
+    // A tiny factor cannot jump below the FOV floor.
+    model.zoomBy(1e-6);
     expect(model.fieldOfViewDegProperty.value).toBe(FIELD_OF_VIEW_RANGE.min);
-    // A large positive delta cannot jump above the FOV ceiling.
+    // A large factor cannot jump above the FOV ceiling.
     model.zoomBy(1e6);
     expect(model.fieldOfViewDegProperty.value).toBe(FIELD_OF_VIEW_RANGE.max);
   });
@@ -275,6 +275,45 @@ describe("ZenithModel", () => {
       );
       expect(model.solarAltitudeDegProperty.value).toBeCloseTo(altDeg, 10);
     }
+  });
+
+  it("clearing the selection stops tracking, so the next pick does not swing the view", () => {
+    model.selectedObjectProperty.value = { kind: "star", id: "vega", raHours: 18.6156, decDeg: 38.7837, mag: 0.03 };
+    model.trackSelectedObjectProperty.value = true;
+    model.clearSelection();
+    expect(model.trackSelectedObjectProperty.value).toBe(false);
+
+    const azimuth = model.lookAzimuthDegProperty.value;
+    model.selectedObjectProperty.value = {
+      kind: "star",
+      id: "arcturus",
+      raHours: 14.261,
+      decDeg: 19.1824,
+      mag: -0.05,
+    };
+    expect(model.lookAzimuthDegProperty.value).toBe(azimuth);
+  });
+
+  it("measures the angle between two selected objects", () => {
+    expect(model.measureFromSelection()).toBe(false);
+    model.selectedObjectProperty.value = { kind: "star", id: "dubhe", raHours: 11.0621, decDeg: 61.751, mag: 1.79 };
+    expect(model.measureFromSelection()).toBe(true);
+    expect(model.measureSeparationDegProperty.value).toBeNull();
+
+    // Dubhe to Merak: the "pointer stars", about 5.4° apart.
+    model.selectedObjectProperty.value = { kind: "star", id: "merak", raHours: 11.0307, decDeg: 56.3824, mag: 2.37 };
+    model.measureFromSelection();
+    expect(model.measureSeparationDegProperty.value).toBeCloseTo(5.37, 1);
+  });
+
+  it("measuring twice from the same object cancels, even as the Moon drifts at the normal rate", () => {
+    model.selectedObjectProperty.value = { kind: "planet", id: "moon" };
+    model.measureFromSelection();
+    expect(model.measureStartProperty.value).not.toBeNull();
+    model.advanceCivilTimeHours(20 / 3600);
+    model.measureFromSelection();
+    expect(model.measureStartProperty.value).toBeNull();
+    expect(model.measureEndProperty.value).toBeNull();
   });
 
   it("a manual pan cancels tracking", () => {

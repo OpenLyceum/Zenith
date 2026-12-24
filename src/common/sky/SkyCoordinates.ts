@@ -52,7 +52,7 @@ const hourAngle = (raHours: number, lstHours: number): number => {
 };
 
 /** Equatorial (RA, Dec) → unit vector in the equatorial frame (+Z = NCP). */
-const raDecToVector3 = (raHours: number, decDeg: number): Vector3 => {
+export const raDecToVector3 = (raHours: number, decDeg: number): Vector3 => {
   const ra = hoursToRadians(raHours);
   const dec = degToRad(decDeg);
   const cosDec = Math.cos(dec);

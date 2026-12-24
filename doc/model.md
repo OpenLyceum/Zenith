@@ -97,7 +97,8 @@ colors and daytime star fade.
   ground is visible; otherwise ranging from −90° nadir to 90° zenith)
 - **Field of view** — horizontal width of the sky panel (**5°–180°**; default **140°**)
 
-Drag or arrow keys pan; the scroll wheel, `+`/`−` keys, or FOV slider zooms. Default look is
+Drag or arrow keys pan, in proportion to the field of view, so the sky stays under the
+pointer when zoomed in; the scroll wheel, `+`/`−` keys, or FOV slider zooms. Default look is
 south at a modest altitude — a natural outdoor “looking up” pose.
 
 ### Finding objects
@@ -125,8 +126,8 @@ Students can turn on overlays that name the same sky in two common languages:
 | Horizon / ground | Separates sky from Earth |
 
 Selecting a named star or planet shows magnitude, RA/Dec, altitude/azimuth, and
-its **rise / set / transit** times (or a circumpolar / never-rises note),
-together — useful for connecting the two systems. The **local solar time**
+its **rise / set / transit** times (or a circumpolar / never-rises note; for
+the Sun, Moon, and planets, which move, the note covers the next day), together — useful for connecting the two systems. The **local solar time**
 readout sits beside UTC so students can see why noon on the clock is not when the
 Sun is highest.
 
@@ -139,12 +140,16 @@ Sun is highest.
   view on the selection; manual panning cancels tracking.
 - **Shift-click** two points (snapping to nearby objects) to measure the
   **angular distance** between them in degrees — a line and the angle appear on
-  the sky. Escape clears it.
+  the sky. Escape clears it. Without a mouse, select an object and use **Measure from
+  selection** (or press **D**), then do the same with a second object; repeating it on
+  the first object cancels.
 
 ### Stars, constellations, and planets
 
 - **Bright stars** — catalog stars down to about magnitude 5.8; a magnitude
-  limit hides fainter ones for less clutter.
+  limit hides fainter ones for less clutter. The limit applies to stars only: the
+  Sun, Moon, and planets are always drawn, even Uranus and Neptune. Variable stars that
+  are normally too faint to see (such as Mira and T Coronae Borealis) are left out.
 - **Deeper star catalog** — optional Hipparcos-based catalog (~25,700 stars to mag 7.5). When enabled,
   it **replaces** the bright catalog at render time (not additive).
 - **Star names** — curated bright-star labels (Preferences → Simulation, or
@@ -162,7 +167,9 @@ Sun is highest.
 ### Atmosphere and daylight
 
 With atmosphere on, sky color follows the Sun's altitude (day → twilight →
-night), and stars fade as the Sun rises — closer to real outdoor viewing.
+night), and stars and planets fade as the Sun rises — closer to real outdoor viewing.
+Brighter planets appear earlier in twilight (Venus soon after sunset, Neptune only at
+full night), and none are drawn while the Sun is up. The Sun and Moon never fade.
 **Default: atmosphere off** — permanent night sky so stars stay fully visible
 for daytime teaching demos (Stellarium-style).
 
@@ -217,8 +224,9 @@ Zenith is a teaching planetarium, not a full-sky survey tool:
   distance-scaled mode; neither is the true naked-eye angular size
 - Sun and Moon discs have minimum pixel radii for visibility; beyond those
   floors their apparent size follows their real angular diameter
-- Planet phase orientation uses a simplified lit-on-the-sunward-side convention,
-  not a true parallactic bright-limb angle
+- The lit side of the Moon and planets points along the sky toward the Sun, from any
+  latitude; the Moon's surface markings are not drawn, so its own tilt is not shown
+- Planet fading in twilight is a simple rule by brightness, not a sky-brightness model
 - Time control is educational (sped-up civil hours), not a real-time clock by
   default
 

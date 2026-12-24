@@ -39,6 +39,10 @@ export const civilPartsToTimeMs = (parts: CivilDateTimeParts): number => {
   return Date.UTC(parts.year, parts.month - 1, day, parts.hour, 0, 0);
 };
 
+/** UTC date and time to the minute, e.g. "2024-06-21 18:00". */
+export const formatCivilTimeUtc = (civilTimeMs: number): string =>
+  new Date(civilTimeMs).toISOString().replace("T", " ").slice(0, 16);
+
 /**
  * Local mean solar time (HH:MM) at the observer's longitude: civil UTC shifted
  * by longitude/15 hours — the clock the Sun keeps, so it explains why the sky

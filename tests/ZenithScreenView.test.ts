@@ -6,10 +6,11 @@
 
 import { Bounds2 } from "scenerystack/dot";
 import { AccordionBox } from "scenerystack/sun";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ZenithPreferencesModel } from "../src/preferences/ZenithPreferencesModel.js";
 import { SCREEN_VIEW_MARGIN } from "../src/ZenithConstants.js";
 import { ZenithModel } from "../src/zenith-screen/model/ZenithModel.js";
+import type { ObjectNameSearch } from "../src/zenith-screen/view/ObjectNameSearch.js";
 import { ZenithScreenView } from "../src/zenith-screen/view/ZenithScreenView.js";
 
 describe("ZenithScreenView", () => {
@@ -54,5 +55,12 @@ describe("ZenithScreenView", () => {
 
   it("reset() does not throw", () => {
     expect(() => screenView.reset()).not.toThrow();
+  });
+
+  it("reset() clears the search box", () => {
+    const search = (screenView as unknown as { searchNode: ObjectNameSearch }).searchNode;
+    const resetSpy = vi.spyOn(search, "reset");
+    screenView.reset();
+    expect(resetSpy).toHaveBeenCalledOnce();
   });
 });

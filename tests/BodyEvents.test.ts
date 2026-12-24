@@ -4,6 +4,7 @@ import { nextBodyEvents } from "../src/common/sky/BodyEvents.js";
 import { localSiderealTimeHours, planetEquatorialState } from "../src/common/sky/PlanetEphemeris.js";
 import { riseSetInfo, solarHoursUntilLst } from "../src/common/sky/SkyCoordinates.js";
 import {
+  BODY_EVENT_SEARCH_HOURS,
   DEFAULT_CIVIL_TIME_MS,
   DEFAULT_LATITUDE_DEG,
   DEFAULT_LONGITUDE_DEG,
@@ -20,24 +21,30 @@ const SCAN_ACCURACY_MS = 1000;
 // Independent reference path: astronomy-engine's apparent EQD coordinates,
 // sidereal rotation, and unrefracted Horizon. Sample every five minutes, then
 // bisect the first sign change to one second.
-const altitudeAt = (body: Body, timeMs: number): number => {
+const altitudeAt = (body: Body, timeMs: number, observer: Observer): number => {
   const time = MakeTime(new Date(timeMs));
-  const eq = Equator(body, time, OBSERVER, true, true);
-  return Horizon(time, OBSERVER, eq.ra, eq.dec).altitude;
+  const eq = Equator(body, time, observer, true, true);
+  return Horizon(time, observer, eq.ra, eq.dec).altitude;
 };
 
-const scanNextCrossing = (body: Body, startMs: number, direction: "rise" | "set"): number => {
+const findNextCrossing = (
+  body: Body,
+  startMs: number,
+  direction: "rise" | "set",
+  observer: Observer,
+  spanMs: number,
+): number | null => {
   let beforeMs = startMs;
-  let beforeAlt = altitudeAt(body, beforeMs);
-  for (let afterMs = startMs + SCAN_STEP_MS; afterMs <= startMs + SCAN_SPAN_MS; afterMs += SCAN_STEP_MS) {
-    const afterAlt = altitudeAt(body, afterMs);
+  let beforeAlt = altitudeAt(body, beforeMs, observer);
+  for (let afterMs = startMs + SCAN_STEP_MS; afterMs <= startMs + spanMs; afterMs += SCAN_STEP_MS) {
+    const afterAlt = altitudeAt(body, afterMs, observer);
     const crosses = direction === "rise" ? beforeAlt < 0 && afterAlt >= 0 : beforeAlt > 0 && afterAlt <= 0;
     if (crosses) {
       let low = beforeMs;
       let high = afterMs;
       while (high - low > SCAN_ACCURACY_MS) {
         const mid = (low + high) / 2;
-        const midAlt = altitudeAt(body, mid);
+        const midAlt = altitudeAt(body, mid, observer);
         if ((direction === "rise" && midAlt < 0) || (direction === "set" && midAlt > 0)) {
           low = mid;
         } else {
@@ -49,7 +56,15 @@ const scanNextCrossing = (body: Body, startMs: number, direction: "rise" | "set"
     beforeMs = afterMs;
     beforeAlt = afterAlt;
   }
-  throw new Error("No horizon crossing found in the scan span");
+  return null;
+};
+
+const scanNextCrossing = (body: Body, startMs: number, direction: "rise" | "set"): number => {
+  const crossing = findNextCrossing(body, startMs, direction, OBSERVER, SCAN_SPAN_MS);
+  if (crossing === null) {
+    throw new Error("No horizon crossing found in the scan span");
+  }
+  return crossing;
 };
 
 const apparentHourAngle = (body: Body, timeMs: number): number => {
@@ -121,4 +136,43 @@ describe("nextBodyEvents", () => {
     expect(Math.abs((events.set?.timeMs ?? 0) - scanned)).toBeLessThan(2 * 60 * 1000);
     expect(Math.abs(events.set?.altitudeDeg ?? 99)).toBeLessThan(0.1);
   });
+
+  it("finds the Moonrise that a fixed declination would miss at 65° N", () => {
+    // On 2024-07-21 the Moon is too far south to rise at its declination of the moment.
+    const start = Date.UTC(2024, 6, 21, 0);
+    const scanned = Array.from({ length: 24 }, (_unused, hour) => start + hour * MS_PER_HOUR).map((startMs) => {
+      const now = planetEquatorialState("moon", startMs, 65, 0);
+      return { startMs, band: riseSetInfo(now.raHours, now.decDeg, 65).band };
+    });
+    const hidden = scanned.find(({ band }) => band === "neverRises");
+    expect(hidden).toBeDefined();
+    const events = nextBodyEvents("moon", hidden?.startMs ?? start, 65, 0);
+    expect(events.band).toBe("risesAndSets");
+    expect(events.rise).not.toBeNull();
+  });
+
+  it.each([
+    ["moon", Body.Moon, 62],
+    ["moon", Body.Moon, 69],
+    ["sun", Body.Sun, 69],
+    ["moon", Body.Moon, -69],
+  ] as const)(
+    "agrees with an altitude scan near the limits of visibility: %s, %s, latitude %i",
+    (id, body, latitude) => {
+      const observer = new Observer(latitude, 10, 0);
+      for (let day = 0; day < 60; day += 2) {
+        const startMs = Date.UTC(2024, 5, 1, 5) + day * HOURS_PER_DAY * MS_PER_HOUR;
+        const events = nextBodyEvents(id, startMs, latitude, 10);
+        for (const direction of ["rise", "set"] as const) {
+          const scanned = findNextCrossing(body, startMs, direction, observer, BODY_EVENT_SEARCH_HOURS * MS_PER_HOUR);
+          const event = events[direction];
+          expect(event === null, `day ${day} ${direction}`).toBe(scanned === null);
+          if (event && scanned !== null) {
+            // Grazing crossings magnify the reference's nutation and aberration, hence minutes.
+            expect(Math.abs(event.timeMs - scanned)).toBeLessThan(5 * 60 * 1000);
+          }
+        }
+      }
+    },
+  );
 });

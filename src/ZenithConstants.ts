@@ -90,11 +90,21 @@ export const HOURS_PER_SIDEREAL_DAY = 24;
  */
 export const SIDEREAL_HOURS_PER_SOLAR_HOUR = 1.00273790935;
 
-/** Stop refining a moving body's event when successive estimates differ by under 30 s. */
-export const BODY_EVENT_TOLERANCE_MS = 30000;
+/**
+ * How far ahead (hours) to look for a moving body's next rise, set, and transit.
+ * Longer than one day because the Moon returns about 50 minutes later each day.
+ */
+export const BODY_EVENT_SEARCH_HOURS = 26;
 
-/** Maximum ephemeris refinements per rise, set, or transit prediction. */
-export const BODY_EVENT_MAX_ITERATIONS = 6;
+/** Step (minutes) between altitude samples when searching for a horizon crossing. */
+export const BODY_EVENT_SCAN_STEP_MINUTES = 10;
+
+/**
+ * Ephemeris evaluations spread evenly over the search window; the direction in
+ * between is interpolated. Nine keep the error near 0.003° for the Moon, whose
+ * topocentric position also swings by about 1° a day from parallax.
+ */
+export const BODY_EVENT_EPHEMERIS_NODES = 9;
 
 /**
  * Default civil epoch: 2024-06-21 18:00 UTC (≈ noon MDT, summer solstice).
@@ -191,11 +201,15 @@ export const MAGNITUDE_LIMIT_RANGE = new Range(1, DEEP_STAR_CATALOG_MAG_LIMIT);
 /** Default: brighter catalog only (BrightStarCatalog, mag <= 5.8). */
 export const DEFAULT_DEEP_STAR_CATALOG = false;
 
-/** Degrees of look pan per pixel of pointer drag. */
-export const LOOK_PAN_DEG_PER_PIXEL = 0.2;
+/** Look pan per keyboard arrow press, as a fraction of the field of view (3° at the default 140°). */
+export const LOOK_PAN_KEYBOARD_STEP_FOV_FRACTION = 3 / DEFAULT_FIELD_OF_VIEW_DEG;
 
-/** Degrees of look pan per keyboard arrow press. */
-export const LOOK_PAN_KEYBOARD_STEP_DEG = 3;
+/**
+ * Smallest cos(altitude) used to turn a horizontal drag into an azimuth change.
+ * One degree of azimuth spans less sky the higher the view is aimed, so the
+ * change is divided by cos(altitude); the floor keeps it finite at the zenith.
+ */
+export const LOOK_PAN_MIN_COS_ALTITUDE = 0.2;
 
 /** Sidereal hours advanced per pixel of Ctrl-drag. */
 export const TIME_DRAG_HOURS_PER_PIXEL = 0.02;
@@ -203,8 +217,14 @@ export const TIME_DRAG_HOURS_PER_PIXEL = 0.02;
 /** Sidereal hours advanced per Ctrl+arrow press. */
 export const TIME_KEYBOARD_STEP_HOURS = 0.25;
 
-/** Field-of-view change (degrees) per keyboard zoom keypress. */
-export const FOV_KEYBOARD_STEP_DEG = 5;
+/** Factor by which one keyboard zoom keypress, or one mouse-wheel notch, scales the field of view. */
+export const FOV_ZOOM_STEP_FACTOR = 1.15;
+
+/** Wheel travel (px) that counts as one notch; smaller scrolls zoom proportionally less. */
+export const WHEEL_NOTCH_PX = 100;
+
+/** Pixels per line for wheel events reported in lines (three lines make a notch). */
+export const WHEEL_LINE_PX = WHEEL_NOTCH_PX / 3;
 
 /** Quick-look cardinal azimuths (degrees from North through East). */
 export const LOOK_NORTH_AZIMUTH_DEG = 0;

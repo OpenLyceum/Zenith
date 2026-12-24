@@ -39,17 +39,28 @@ export const circleThroughPoints = (a: Vector2, b: Vector2, c: Vector2): { cente
  */
 export type HorizonProjector = (altDeg: number, azDeg: number) => Vector2 | null;
 
+/** Altitude (degrees) of the direction used to tell the ground side of the horizon. */
+const GROUND_PROBE_ALTITUDE_DEG = -1;
+
+/** Horizon circles larger than this many view diagonals are drawn as a sampled arc. */
+const MAX_CIRCLE_RADIUS_DIAGONALS = 8;
+
+/** Segments used for the sampled arc across the view. */
+const HORIZON_ARC_SEGMENTS = 32;
+
 /**
  * The horizon curve and the ground region below it, in view pixels. The horizon
  * great circle projects (stereographically) to a circle on screen, so we fit
- * that circle from horizon samples and fill the side away from the view center
- * as ground. Near a level view the circle degenerates to a line, so we fall
- * back to a half-plane below the horizon. Returns nulls when the horizon is
- * entirely out of view.
+ * that circle from horizon samples and fill the side holding a direction just
+ * below the horizon. Near a level view, or zoomed in, the circle is so large that
+ * it is nearly a straight line, so we draw only its arc across the view. The
+ * camera never rolls, so that arc is level at the look azimuth and the ground is
+ * always beneath it on screen. Returns nulls when too little of the horizon projects.
  */
 export const horizonAndGroundShapes = (
   project: HorizonProjector,
   bounds: Bounds2,
+  lookAzimuthDeg: number,
 ): { horizon: Shape | null; ground: Shape | null } => {
   const points: Vector2[] = [];
   for (let az = 0; az < 360; az += HORIZON_SAMPLE_STEP_DEG) {
@@ -58,7 +69,9 @@ export const horizonAndGroundShapes = (
       points.push(point);
     }
   }
-  if (points.length < 3) {
+  const horizonPoint = project(0, lookAzimuthDeg);
+  const groundPoint = project(GROUND_PROBE_ALTITUDE_DEG, lookAzimuthDeg);
+  if (points.length < 3 || !horizonPoint || !groundPoint) {
     return { horizon: null, ground: null };
   }
 
@@ -70,34 +83,37 @@ export const horizonAndGroundShapes = (
     points[((2 * n) / 3) | 0] as Vector2,
   );
 
-  if (circle && circle.radius < 8 * diagonal) {
+  if (circle && circle.radius < MAX_CIRCLE_RADIUS_DIAGONALS * diagonal) {
     const horizon = Shape.circle(circle.center.x, circle.center.y, circle.radius);
-    // The view center's altitude is the (non-negative) look altitude, so it is
-    // on the sky side; ground is the opposite side of the horizon circle.
-    const skyIsInside = circle.center.distance(bounds.center) < circle.radius;
+    const groundIsInside = circle.center.distance(groundPoint) < circle.radius;
     const disc = Shape.circle(circle.center.x, circle.center.y, circle.radius);
-    const ground = skyIsInside ? Shape.bounds(bounds).shapeDifference(disc) : disc;
+    const ground = groundIsInside ? disc : Shape.bounds(bounds).shapeDifference(disc);
     return { horizon, ground };
   }
 
-  // Level-view fallback: horizon ≈ a straight line; fill the half-plane below.
-  const p1 = points[0] as Vector2;
-  const p2 = points[(n / 2) | 0] as Vector2;
-  if (p1.distance(p2) < 1e-3) {
-    return { horizon: null, ground: null };
+  // Offset of the arc from its level tangent at the look azimuth, toward the circle's center.
+  const arcY = (x: number): number => {
+    if (!circle) {
+      return horizonPoint.y;
+    }
+    const dx = x - horizonPoint.x;
+    const sagitta = circle.radius - Math.sqrt(Math.max(0, circle.radius * circle.radius - dx * dx));
+    return horizonPoint.y + Math.sign(circle.center.y - horizonPoint.y) * sagitta;
+  };
+  const horizon = new Shape();
+  const ground = new Shape();
+  for (let i = 0; i <= HORIZON_ARC_SEGMENTS; i++) {
+    const x = bounds.minX + (bounds.width * i) / HORIZON_ARC_SEGMENTS;
+    const y = arcY(x);
+    if (i === 0) {
+      horizon.moveTo(x, y);
+      ground.moveTo(x, y);
+    } else {
+      horizon.lineTo(x, y);
+      ground.lineTo(x, y);
+    }
   }
-  const dir = p2.minus(p1).normalized();
-  const normal = new Vector2(-dir.y, dir.x);
-  const groundNormal = normal.dot(bounds.center.minus(p1)) > 0 ? normal.negated() : normal;
-  const big = 4 * diagonal;
-  const a = p1.minus(dir.timesScalar(big));
-  const c = p2.plus(dir.timesScalar(big));
-  const ground = new Shape()
-    .moveToPoint(a)
-    .lineToPoint(c)
-    .lineToPoint(c.plus(groundNormal.timesScalar(big)))
-    .lineToPoint(a.plus(groundNormal.timesScalar(big)))
-    .close();
-  const horizon = new Shape().moveToPoint(a).lineToPoint(c);
+  const bottom = Math.max(bounds.maxY, horizonPoint.y) + diagonal;
+  ground.lineTo(bounds.maxX, bottom).lineTo(bounds.minX, bottom).close();
   return { horizon, ground };
 };

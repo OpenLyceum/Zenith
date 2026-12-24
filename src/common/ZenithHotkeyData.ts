@@ -88,6 +88,15 @@ const ZenithHotkeyData = {
     binderName: "Track Selected Object",
   }),
 
+  /**
+   * Place an angular-distance endpoint on the selected object (no pointer needed).
+   */
+  MEASURE_FROM_SELECTION: new HotkeyData({
+    keys: ["d"],
+    repoName: "zenith",
+    binderName: "Measure From Selection",
+  }),
+
   // ── Field of view ──────────────────────────────────────────────────────────
 
   /**

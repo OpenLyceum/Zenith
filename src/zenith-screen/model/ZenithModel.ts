@@ -70,6 +70,12 @@ const MS_PER_HOUR = 3600 * 1000;
 const MS_PER_MINUTE = 60 * 1000;
 
 /**
+ * Measure endpoints closer than this (degrees) are treated as the same object.
+ * Wide enough for the Moon to drift between two key presses at the normal rate.
+ */
+const SAME_POINT_TOLERANCE_DEG = 0.02;
+
+/**
  * Single instantaneous ephemeris for the whole solar system at one civil time /
  * observer, so every view consumer reads one computation instead of each
  * recomputing all bodies through astronomy-engine. Carries the civil time,
@@ -455,6 +461,16 @@ export class ZenithModel implements TModel {
     );
     this.disposers.push(() => trackerMultilink.dispose());
 
+    // Nothing left to follow: switch tracking off, so the next object the learner
+    // picks is only identified, not centered.
+    const cancelTrackingOnDeselect = (selected: SelectedSkyObject | null): void => {
+      if (!selected) {
+        this.trackSelectedObjectProperty.value = false;
+      }
+    };
+    this.selectedObjectProperty.lazyLink(cancelTrackingOnDeselect);
+    this.disposers.push(() => this.selectedObjectProperty.unlink(cancelTrackingOnDeselect));
+
     // A manual pan (drag / arrow / quick-look) cancels tracking; the tracker's own
     // writes are guarded by trackingLook so they don't cancel it.
     const cancelTrackingOnManualLook = (): void => {
@@ -523,12 +539,13 @@ export class ZenithModel implements TModel {
   }
 
   /**
-   * Zooms the field of view by `deltaDeg` (negative narrows the FOV = zoom in,
-   * positive widens = zoom out), clamped to the allowed FOV range.
+   * Scales the field of view by `factor` (below 1 narrows the FOV = zoom in,
+   * above 1 widens = zoom out), clamped to the allowed FOV range. A ratio rather
+   * than a fixed angle, so a step feels the same at every zoom.
    */
-  public zoomBy(deltaDeg: number): void {
+  public zoomBy(factor: number): void {
     this.fieldOfViewDegProperty.value = this.fieldOfViewDegProperty.range.constrainValue(
-      this.fieldOfViewDegProperty.value + deltaDeg,
+      this.fieldOfViewDegProperty.value * factor,
     );
   }
 
@@ -564,6 +581,15 @@ export class ZenithModel implements TModel {
     return { raHours: state.raHours, decDeg: state.decDeg, mag: state.mag };
   }
 
+  /** J2000 direction of a selected object — the frame the measure endpoints are stored in. */
+  public j2000OfSelected(selected: SelectedSkyObject): EquatorialCoordinates | null {
+    if (selected.kind === "star") {
+      return { raHours: selected.raHours, decDeg: selected.decDeg };
+    }
+    const eq = this.equatorialOfSelected(selected);
+    return eq && rotateEquatorial(eq.raHours, eq.decDeg, this.precessionMatrix, true);
+  }
+
   /** One cached J2000 → mean-of-date rotation for all catalog stars at this epoch. */
   public get precessionMatrix(): PrecessionMatrix {
     return precessionMatrixAt(this.civilTimeMsProperty.value);
@@ -584,6 +610,31 @@ export class ZenithModel implements TModel {
     } else {
       this.measureEndProperty.value = point;
     }
+  }
+
+  /**
+   * Places the next angular-distance endpoint on the selected object, so the
+   * tool works without a pointer or a modifier key. Repeating it on the object
+   * that already holds the first endpoint cancels the measurement. Returns false
+   * when nothing is selected.
+   */
+  public measureFromSelection(): boolean {
+    const selected = this.selectedObjectProperty.value;
+    const point = selected && this.j2000OfSelected(selected);
+    if (!point) {
+      return false;
+    }
+    const start = this.measureStartProperty.value;
+    const isPending = start !== null && this.measureEndProperty.value === null;
+    if (
+      isPending &&
+      angularSeparationDeg(start.raHours, start.decDeg, point.raHours, point.decDeg) < SAME_POINT_TOLERANCE_DEG
+    ) {
+      this.clearMeasurement();
+    } else {
+      this.addMeasurePoint(point);
+    }
+    return true;
   }
 
   public clearMeasurement(): void {

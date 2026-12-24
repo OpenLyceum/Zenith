@@ -71,6 +71,37 @@ export const starVisibilityFromSolarAltitude = (solarAltitudeDeg: number): numbe
 export const effectiveStarVisibility = (solarAltitudeDeg: number, atmosphereVisible: boolean): number =>
   atmosphereVisible ? starVisibilityFromSolarAltitude(solarAltitudeDeg) : 1;
 
+/** Magnitude of the brightest planet (Venus) and the solar altitude (°) below which it shows fully. */
+const BRIGHTEST_PLANET_MAG = -4;
+const BRIGHTEST_PLANET_FULL_DEG = -2;
+/** Solar altitude (°) by which each fainter magnitude is delayed; mag 6 then needs full night. */
+const PLANET_DELAY_DEG_PER_MAG = 1.6;
+/** Span of solar altitude (°) over which a planet fades in. */
+const PLANET_FADE_SPAN_DEG = 6;
+
+/**
+ * Planet opacity in the FOV. Planets of any brightness are gone while the Sun is
+ * up; the brighter the planet, the earlier in twilight it appears (Venus soon
+ * after sunset, Uranus and Neptune only at full night). A teaching
+ * approximation, not a sky-brightness model. With atmosphere off, planets stay
+ * fully visible, like stars.
+ */
+export const effectivePlanetVisibility = (
+  solarAltitudeDeg: number,
+  mag: number,
+  atmosphereVisible: boolean,
+): number => {
+  if (!atmosphereVisible) {
+    return 1;
+  }
+  const fullDeg = clamp(
+    BRIGHTEST_PLANET_FULL_DEG - (mag - BRIGHTEST_PLANET_MAG) * PLANET_DELAY_DEG_PER_MAG,
+    ASTRONOMICAL_TWILIGHT_DEG,
+    BRIGHTEST_PLANET_FULL_DEG,
+  );
+  return 1 - smoothstep(solarAltitudeDeg, fullDeg, Math.min(0, fullDeg + PLANET_FADE_SPAN_DEG));
+};
+
 /**
  * Interpolate zenith / horizon / ground colors from solar altitude.
  * Horizon warms through twilight before the day blue takes over.

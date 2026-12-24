@@ -5,12 +5,27 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { formatDeg, formatDuration, formatHours, formatMag } from "../src/common/format.js";
+import { formatAzimuth, formatDeg, formatDuration, formatHours, formatMag } from "../src/common/format.js";
 
 describe("formatHours", () => {
   it("rounds to two decimals", () => {
     expect(formatHours(1.236)).toBe("1.24");
     expect(formatHours(5)).toBe("5.00");
+  });
+
+  it("wraps a value that rounds up to 24 h back to zero", () => {
+    expect(formatHours(23.996)).toBe("0.00");
+    expect(formatHours(23.994)).toBe("23.99");
+    expect(formatHours(23.96, 1)).toBe("0.0");
+  });
+});
+
+describe("formatAzimuth", () => {
+  it("wraps a value that rounds up to 360° back to zero", () => {
+    expect(formatAzimuth(359.96)).toBe("0.0");
+    expect(formatAzimuth(359.94)).toBe("359.9");
+    expect(formatAzimuth(359.6, 0)).toBe("0");
+    expect(formatAzimuth(123.45, 0)).toBe("123");
   });
 });
 
